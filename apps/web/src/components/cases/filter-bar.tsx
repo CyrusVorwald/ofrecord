@@ -18,10 +18,12 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, XIcon } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -192,7 +194,18 @@ export function FilterBar({
       (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field in partKinds)),
   );
   const chipFields = useMemo(() => [...parts, ...fields], [parts, fields]);
-  const { strip, hiddenChips, measureStrip } = useChipStrip();
+  const setKeys = filterKeys.filter((key) => search[key] !== undefined);
+  // Each chip in the row by what it names, in the row's order: the controls' chips, then a chip
+  // per part of the condition chips' tree (`ConditionChips`).
+  const chipIds = [
+    ...setKeys.map((key) => `${key}=${String(search[key])}`),
+    ...partsOf(chipTree).map((part) => JSON.stringify(part)),
+  ];
+  const { strip, hiddenChips, slack, measureStrip } = useChipStrip(chipIds, search.view);
+  // "+N" and Clear filters drawn over the row's room after its last drawn chip, so "+N" follows
+  // that chip as Mercury's, Attio's and GitHub's do; moved, not resized, so the row keeps the width
+  // its chips are capped by and still grows to let more in (quality web-19, 4).
+  const pulled = slack ? { translate: `${-slack}px` } : undefined;
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -325,7 +338,6 @@ export function FilterBar({
   const nameOf = useValueNames(tree ? conditionsOf(tree) : [], (key) =>
     chipFields.find((f) => f.key === key),
   );
-  const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   useAddedWords(
     [
       ...setKeys
@@ -503,13 +515,18 @@ export function FilterBar({
       >
         {chips}
       </div>
-      {hiddenChips > 0 && <MoreChips count={hiddenChips}>{chips}</MoreChips>}
+      {hiddenChips > 0 && (
+        <MoreChips count={hiddenChips} style={pulled}>
+          {chips}
+        </MoreChips>
+      )}
       {changed && (
         // Outside the row, so it shows however many chips the row holds (review R3-3).
         <Button
           variant="ghost"
           size="sm"
           onClick={clearAll}
+          style={pulled}
           // On a phone each chip clears itself, and the list's foot offers Clear filters.
           className="shrink-0 text-muted-foreground max-md:hidden"
         >
@@ -530,7 +547,15 @@ export function FilterBar({
 }
 
 /** "+N", the chips out of the row's view, all of them in a list beside it (R2-2, R3-3). */
-function MoreChips({ count, children }: { count: number; children: ReactNode }) {
+function MoreChips({
+  count,
+  style,
+  children,
+}: {
+  count: number;
+  style: CSSProperties | undefined;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <AnchoredLayer
@@ -542,6 +567,7 @@ function MoreChips({ count, children }: { count: number; children: ReactNode }) 
           size="sm"
           className="shrink-0 text-muted-foreground tabular-nums max-md:hidden"
           aria-label={`${grouped(count)} more ${noun(count, "filter")}`}
+          style={style}
         >
           +{count}
         </Button>
@@ -667,38 +693,71 @@ function useAskedRoles(
 }
 
 /**
- * The chip row's overflow (review R2-2): how many chips lie wholly or partly past its visible end,
- * each made inert, which from 768 px also leaves it undrawn (web-19), measured as the row resizes,
- * scrolls, or its chips change.
+ * The chip row's overflow (review R2-2): how many chips lie wholly or partly out of its view, past
+ * its end or, once it has moved, before its start, each made inert, which from 768 px also leaves
+ * it undrawn (web-19), measured as the row resizes, scrolls, or its chips change.
+ *
+ * The row moves for the chips `ids` names (web-19): chips just added within the same View, every
+ * earlier one still there, come into view, the row starting on a whole chip so the older ones fold
+ * into "+N" first, again as their names arrive and widen them or the row resizes, until the reader
+ * presses or types in the row (ST-1). Another View, or any other change made outside the row (Clear
+ * filters, Back, Forward, the palette, "+N"'s list), shows the row from its start; a chip cleared or
+ * edited from the row leaves it starting on a whole chip, as a resize does. Arriving, it shows from
+ * its start.
  */
-function useChipStrip() {
+function useChipStrip(ids: string[], view: string | undefined) {
   const strip = useRef<HTMLDivElement>(null);
   const [hiddenChips, setHidden] = useState(0);
+  // The room after the last drawn chip while some are hidden, which "+N" is drawn over.
+  const [slack, setSlack] = useState(0);
+  // The places of the chips just added, while the row brings them into view.
+  const added = useRef<{ first: number; last: number } | null>(null);
+  const shown = useRef<{ ids: string[]; view: string | undefined } | null>(null);
+  // Whether the reader's last press or key was in the row, or in a chip's editor it opened.
+  const worked = useRef(false);
   const measureStrip = useCallback(() => {
     const row = strip.current;
     if (!row) return;
-    const end = row.getBoundingClientRect().right;
+    const { left: start, right: end } = row.getBoundingClientRect();
     // From 768 px, where "+N" opens them; on a phone every chip stays in the tab order, and Tab
     // scrolls the row to the one it reaches (web-19).
     const wide = window.matchMedia(md).matches;
     let past = 0;
+    let drawnEnd = start;
     for (const chip of row.children) {
-      const { right } = chip.getBoundingClientRect();
+      const { left, right } = chip.getBoundingClientRect();
       // A chip out of view leaves the tab order, so focus never lands where it cannot be seen;
       // "+N" opens it (review R3-3).
-      const hidden = wide && right > end + 1;
+      const hidden = wide && (right > end + 1 || left < start - 1);
       chip.toggleAttribute("inert", hidden);
       if (hidden) past += 1;
+      else drawnEnd = Math.max(drawnEnd, right);
     }
     setHidden(past);
+    setSlack(past ? Math.max(0, end - drawnEnd) : 0);
   }, []);
+  /** Moves the row for what changed: the chips just added into view, else to a whole chip. */
+  const place = useCallback(() => {
+    const row = strip.current;
+    if (!row) return;
+    if (added.current) bringIn(row, added.current.first, added.current.last);
+    else snapStart(row);
+    measureStrip();
+  }, [measureStrip]);
   useEffect(() => {
     const row = strip.current;
     if (!row) return;
-    const watch = new ResizeObserver(measureStrip);
+    const watch = new ResizeObserver(place);
     watch.observe(row);
-    const changes = new MutationObserver(measureStrip);
-    changes.observe(row, { childList: true, subtree: true });
+    // A name read late widens its chip: the chips just added are brought in again (review M3).
+    // It replaces a placeholder, or the id a part is named by until its process is read, whose
+    // text changes in place.
+    const changes = new MutationObserver(() => {
+      const at = added.current;
+      if (at) bringIn(row, at.first, at.last);
+      measureStrip();
+    });
+    changes.observe(row, { childList: true, subtree: true, characterData: true });
     // Reached by the keyboard, a chip comes into view whole, as a ScrollStrip's item does; the
     // browser's own scroll on focus can leave it cut at the edge (web-19).
     const reach = (event: FocusEvent) => {
@@ -707,14 +766,118 @@ function useChipStrip() {
         itemInView(row, chip, true);
     };
     row.addEventListener("focusin", reach);
+    // Once the reader works in the row, it no longer moves for chips just added (ST-1). Each press
+    // or key on the page says where the reader last worked, so a key that only passed through the
+    // row, or an editor cancelled, does not count once they press elsewhere (re-check R1).
+    const note = (event: Event) => {
+      worked.current = inRow(row, event.target);
+      if (worked.current) added.current = null;
+    };
+    document.addEventListener("pointerdown", note, true);
+    document.addEventListener("keydown", note, true);
     measureStrip();
     return () => {
       watch.disconnect();
       changes.disconnect();
       row.removeEventListener("focusin", reach);
+      document.removeEventListener("pointerdown", note, true);
+      document.removeEventListener("keydown", note, true);
     };
-  }, [measureStrip]);
-  return { strip, hiddenChips, measureStrip };
+  }, [measureStrip, place]);
+  const key = ids.join("\n");
+  useLayoutEffect(() => {
+    const now = key ? key.split("\n") : [];
+    const before = shown.current;
+    shown.current = { ids: now, view };
+    const row = strip.current;
+    const inRow = worked.current;
+    worked.current = false;
+    if (!row || !before) return;
+    // A pure add: the same View, every chip it showed still there (review M1).
+    const pure = view === before.view && before.ids.every((id) => now.includes(id));
+    const places = now.flatMap((id, i) => (before.ids.includes(id) ? [] : [i]));
+    added.current =
+      pure && places.length
+        ? { first: places[0] as number, last: places[places.length - 1] as number }
+        : null;
+    if (view !== before.view || (!added.current && !inRow)) row.scrollLeft = 0;
+    place();
+  }, [key, view, place]);
+  return { strip, hiddenChips, slack, measureStrip };
+}
+
+/**
+ * Scrolls the row so the chips from `first` to `last` show whole, starting on a whole chip: the
+ * earliest that leaves room for them, or the first of them where they are wider than the row. Run
+ * again as the row resizes, so a wider row shows more of the older chips from a whole one. From
+ * 768 px, where the row hides a chip it cuts, the browser would stop the scroll short where the
+ * chips after that start fill less than the row, leaving part of an older chip before it, so the
+ * last chip takes the shortfall as a margin after it until the row next moves (`unpad`). A margin,
+ * not the row's padding, which would narrow the width every chip's `max-w-full` reads and cut it.
+ * On a phone a cut chip is drawn, so the browser's own stop is right there.
+ */
+function bringIn(row: HTMLElement, first: number, last: number) {
+  const chips = [...row.children];
+  const from = chips[first];
+  const to = chips[last];
+  if (!from || !to) return;
+  const left = row.getBoundingClientRect().left;
+  const offset = (chip: Element) => chip.getBoundingClientRect().left - left + row.scrollLeft;
+  const end = to.getBoundingClientRect().right - left + row.scrollLeft;
+  const room = row.clientWidth + 1;
+  const start = offset(
+    chips.find((chip, i) => i === first || end - offset(chip) <= room) as Element,
+  );
+  // How far the row could scroll without the margin, and how much more the start needs.
+  const held = chips.reduce((sum, chip) => sum + marginOf(chip), 0);
+  const reach = Math.max(0, row.scrollWidth - held - row.clientWidth);
+  const short = window.matchMedia(md).matches ? Math.max(0, Math.ceil(start - reach)) : 0;
+  const tail = row.lastElementChild;
+  if (
+    Math.abs(row.scrollLeft - start) <= 1 &&
+    held === short &&
+    (!short || marginOf(tail) === short)
+  )
+    return;
+  unpad(row);
+  if (short && tail instanceof HTMLElement) tail.style.marginInlineEnd = `${short}px`;
+  row.scrollLeft = start;
+}
+
+/** Whether `target` is in the row, or in a layer one of its chips opened, such as its editor. */
+function inRow(row: HTMLElement, target: EventTarget | null) {
+  for (let at = target instanceof Element ? target : null; at; at = at.parentElement) {
+    if (at === row) return true;
+    if (at.id && row.querySelector(`[aria-controls="${CSS.escape(at.id)}"]`)) return true;
+  }
+  return false;
+}
+
+/** The margin `bringIn` gave `chip`, in px. */
+const marginOf = (chip: Element | null) =>
+  chip instanceof HTMLElement ? Number.parseFloat(chip.style.marginInlineEnd) || 0 : 0;
+
+/** Takes away the margin `bringIn` gave the row's last chip, from whichever chip holds it now. */
+function unpad(row: HTMLElement) {
+  for (const chip of row.children)
+    if (chip instanceof HTMLElement && chip.style.marginInlineEnd) chip.style.marginInlineEnd = "";
+}
+
+/**
+ * Moves the row back to the start of a chip it cuts at its start, which a removal or a resize
+ * leaves where the browser clamps it (review M2), and to 0 once every chip fits. The margin
+ * `bringIn` gave the last chip goes first, so the row never keeps a space it no longer needs.
+ */
+function snapStart(row: HTMLElement) {
+  unpad(row);
+  if (row.scrollWidth <= row.clientWidth + 1) {
+    row.scrollLeft = 0;
+    return;
+  }
+  const left = row.getBoundingClientRect().left;
+  const cut = [...row.children].find((chip) => chip.getBoundingClientRect().right > left + 1);
+  const at = cut?.getBoundingClientRect().left ?? left;
+  if (at < left - 1) row.scrollLeft -= left - at;
 }
 
 /** The kind of a process's parts each field's values are. */

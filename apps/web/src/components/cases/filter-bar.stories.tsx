@@ -1,3 +1,4 @@
+import type { QueryFilter } from "@ofrecord/schemas/query";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
@@ -1078,8 +1079,15 @@ const longTitle = (word: string) => ({
   value: `${word} `.repeat(300 / (word.length + 1) + 1).slice(0, 300),
 });
 
-/** The bar as the page renders it, in a `<main>` `width` px wide, as beside the Insights pane. */
-const inMain = (width: number): NonNullable<Story["render"]> =>
+/**
+ * The bar as the page renders it, in a `<main>` `width` px wide, as beside the Insights pane; with
+ * `next`, an "Add from outside" button below the bar sets the search to `next` of it, as Show in
+ * the list does from the pane (quality web-19, review S2).
+ */
+const inMain = (
+  width: number,
+  next?: (search: CasesSearch) => CasesSearch,
+): NonNullable<Story["render"]> =>
   function Render(args) {
     const [search, setSearch] = useState<CasesSearch>(args.search);
     return (
@@ -1092,6 +1100,11 @@ const inMain = (width: number): NonNullable<Story["render"]> =>
             setSearch(next);
           }}
         />
+        {next && (
+          <button type="button" onClick={() => setSearch(next(search))}>
+            Add from outside
+          </button>
+        )}
       </main>
     );
   };
@@ -1206,5 +1219,360 @@ export const WholeChipPastTheEnd: Story = {
         getComputedStyle((second as HTMLElement).parentElement as HTMLElement).visibility,
       ).toBe("hidden"),
     );
+  },
+};
+
+/** A `<main>` beside the pane whose chip row holds about two chips of `titleOf`. */
+const BESIDE = 1150;
+/** A title condition of `word`, a chip a little under half of the row `BESIDE` leaves. */
+const titleOf = (word: string) => ({ field: "title", op: "contains" as const, value: word });
+/** A search whose filter holds `parts`, joined. */
+const filterOf = (...parts: QueryFilter[]): CasesSearch => ({ filter: { and: parts } });
+/** The filter's parts of a search `filterOf` made, and `more` after them. */
+const adding =
+  (...more: QueryFilter[]) =>
+  (search: CasesSearch): CasesSearch => ({
+    ...search,
+    filter: { and: [...((search.filter as { and: QueryFilter[] }).and ?? []), ...more] },
+  });
+const three = filterOf(titleOf("Alpha"), titleOf("Bravo"), titleOf("Charlie"));
+
+/** The row's chips, the place of each, and which are drawn: neither inert nor out of its view. */
+function rowState(canvasElement: HTMLElement) {
+  const row = canvasElement.querySelector(".overflow-x-auto") as HTMLElement;
+  const box = row.getBoundingClientRect();
+  const chips = [...row.children] as HTMLElement[];
+  const drawn = chips.filter((c) => !c.hasAttribute("inert"));
+  return { row, box, chips, drawn };
+}
+
+/**
+ * Each of `chips` is whole within the row, in the tab order, and so is every drawn chip: none is
+ * cut at the row's start or its end; "+N" counts every chip not drawn.
+ */
+async function wholeInTheRow(
+  canvasElement: HTMLElement,
+  chips: (r: HTMLElement[]) => HTMLElement[],
+) {
+  await waitFor(() => {
+    const { box, chips: all, drawn } = rowState(canvasElement);
+    for (const chip of chips(all)) {
+      const clear = chip.querySelector('[aria-label^="Clear"]') as HTMLElement;
+      const at = clear.getBoundingClientRect();
+      expect(at.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(at.right).toBeLessThanOrEqual(box.right + 1);
+      expect(clear.closest("[inert]")).toBeNull();
+    }
+    for (const chip of drawn) {
+      const at = chip.getBoundingClientRect();
+      expect(at.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(at.right).toBeLessThanOrEqual(box.right + 1);
+    }
+    const folded = all.length - drawn.length;
+    expect(folded).toBeGreaterThan(0);
+    expect(
+      within(canvasElement).getByRole("button", {
+        name: `${folded} more ${folded === 1 ? "filter" : "filters"}`,
+      }),
+    ).toBeVisible();
+  });
+}
+
+/** Three title chips in the row `BESIDE` leaves, and two more added from outside. */
+const twoAdded = {
+  globals: wide,
+  args: { fields: [titleField], search: three },
+  render: inMain(BESIDE, adding(titleOf("Delta"), titleOf("Echo"))),
+} satisfies Story;
+
+/**
+ * Chips added from outside the bar to a full row come into view whole, the row starting on a
+ * whole chip and the older ones folding into "+N" first (quality web-19, 7).
+ */
+export const AddedChipsComeIntoView: Story = {
+  name: "Added chips come into view",
+  globals: wide,
+  args: { fields: [titleField], search: three },
+  render: inMain(BESIDE, adding(titleOf("Delta"), titleOf("Echo"))),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(rowState(canvasElement).drawn.length).toBeLessThan(3));
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await expect(rowState(canvasElement).chips).toHaveLength(5);
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+  },
+};
+
+/** The purchase process as `get-process` answers it, for a read the story holds. */
+const [, purchaseProcess] = purchaseProcessQuery();
+let nameArrive = () => {};
+let names: Promise<void> = Promise.resolve();
+
+/**
+ * A chip added whose name arrives after it is drawn widens then, and still shows whole: the row
+ * brings it in again as the name lands (quality web-19, 7, review M3). An open step, named by its
+ * id until the process is read, which the bar reads only once a chip names one; the directory
+ * cannot arrive late, since the bar waits for it.
+ */
+export const AddedChipsComeIntoViewAsNamesArrive: Story = {
+  name: "Added chips come into view as their names arrive",
+  globals: wide,
+  args: { fields: [titleField], search: three },
+  beforeEach: () => {
+    names = new Promise((resolve) => {
+      nameArrive = resolve;
+    });
+    mockApi([
+      [
+        /GET .*\/processes\/[^/?]+$/,
+        async () => {
+          await names;
+          return json(200, purchaseProcess);
+        },
+      ],
+    ]);
+  },
+  render: inMain(BESIDE, adding({ field: "open_requirement", op: "any_of", value: ["budget"] })),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(rowState(canvasElement).drawn.length).toBeLessThan(3));
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    nameArrive();
+    await expect(
+      await canvas.findByRole("button", { name: "Open step is Sentinel budget review" }),
+    ).toBeVisible();
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+  },
+};
+
+/** One chip added, wider than the row: it starts the row, capped, its clear in reach. */
+export const AddedChipsWiderThanTheRow: Story = {
+  name: "Added chip wider than the row",
+  globals: wide,
+  args: { fields: [titleField], search: three },
+  render: inMain(BESIDE, adding(longTitle("Delta"))),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await expect(rowState(canvasElement).chips).toHaveLength(4);
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    await waitFor(() =>
+      expect(rowState(canvasElement).drawn).toEqual(rowState(canvasElement).chips.slice(3)),
+    );
+  },
+};
+
+/**
+ * The last chip added cleared: the row starts on a whole chip, with no gap where a chip it cut
+ * was hidden, and "+N" counts the rest (quality web-19, 7, review M2).
+ */
+export const ClearingAnAddedChipLeavesNoGap: Story = {
+  name: "Clearing an added chip leaves no gap",
+  globals: wide,
+  args: { fields: [titleField], search: three },
+  render: inMain(BESIDE, adding(titleOf("Delta"), titleOf("Echo"))),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    const last = rowState(canvasElement).chips[4] as HTMLElement;
+    await userEvent.click(last.querySelector('[aria-label^="Clear"]') as HTMLElement);
+    await expect(rowState(canvasElement).chips).toHaveLength(4);
+    await wholeInTheRow(canvasElement, () => []);
+    const { row, box, drawn } = rowState(canvasElement);
+    await expect((drawn[0] as HTMLElement).getBoundingClientRect().left).toBeLessThanOrEqual(
+      box.left + 1,
+    );
+    // Cleared from the row, so the row stays near where the reader pressed, not at its start.
+    await expect(row.scrollLeft).toBeGreaterThan(0);
+  },
+};
+
+/** Once the row holds `count` chips, it shows from its start, its first chip drawn. */
+async function fromItsStart(canvasElement: HTMLElement, count: number) {
+  await expect(rowState(canvasElement).chips).toHaveLength(count);
+  await waitFor(() => {
+    const { row, chips } = rowState(canvasElement);
+    expect(row.scrollLeft).toBe(0);
+    expect(chips[0]).not.toHaveAttribute("inert");
+  });
+}
+
+/**
+ * The row widening while the chips just added are held, as when the Insights pane closes after
+ * Show in the list: the row still starts on a whole chip and shows more of the older ones, and
+ * once every chip fits it starts at 0 with no space after its last (quality web-19, 7, review M1).
+ */
+export const AddedChipsStayWholeAsTheRowWidens: Story = {
+  ...twoAdded,
+  name: "Added chips stay whole as the row widens",
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    const main = canvasElement.querySelector("main") as HTMLElement;
+    main.style.width = `${BESIDE + 200}px`;
+    await waitFor(() => {
+      const { box, drawn } = rowState(canvasElement);
+      const first = (drawn[0] as HTMLElement).getBoundingClientRect();
+      expect(Math.abs(first.left - box.left)).toBeLessThanOrEqual(1);
+    });
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    main.style.width = "2400px";
+    await waitFor(() => {
+      const { row, chips } = rowState(canvasElement);
+      expect(row.scrollLeft).toBe(0);
+      expect(chips.filter((chip) => chip.style.marginInlineEnd)).toEqual([]);
+    });
+  },
+};
+
+/** "+N" follows the row's last drawn chip by the toolbar's own gap, with no room left between. */
+async function moreFollowsTheLastChip(canvasElement: HTMLElement) {
+  await waitFor(() => {
+    const { row, drawn } = rowState(canvasElement);
+    const more = within(canvasElement).getByRole("button", { name: /^\d+ more filters?$/ });
+    const gap = Number.parseFloat(getComputedStyle(row.parentElement as HTMLElement).columnGap);
+    const last = (drawn[drawn.length - 1] as HTMLElement).getBoundingClientRect().right;
+    expect(Math.abs(more.getBoundingClientRect().left - last - gap)).toBeLessThanOrEqual(1);
+  });
+}
+
+/**
+ * "+N" right after the last whole chip, as Mercury's, Attio's and GitHub's, with no room where a
+ * hidden chip is not drawn: from the row's start, from a later chip once chips are added, and as
+ * the row widens and lets another chip in (quality web-19, 4).
+ */
+export const MoreFollowsTheLastWholeChip: Story = {
+  ...twoAdded,
+  name: "+N follows the last whole chip",
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(rowState(canvasElement).drawn.length).toBeLessThan(3));
+    await moreFollowsTheLastChip(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    await expect(rowState(canvasElement).row.scrollLeft).toBeGreaterThan(0);
+    await moreFollowsTheLastChip(canvasElement);
+    const drawn = rowState(canvasElement).drawn.length;
+    const main = canvasElement.querySelector("main") as HTMLElement;
+    main.style.width = `${BESIDE + 200}px`;
+    await waitFor(() => expect(rowState(canvasElement).drawn.length).toBeGreaterThan(drawn));
+    await moreFollowsTheLastChip(canvasElement);
+  },
+};
+
+/** Five title chips, more than the row `BESIDE` leaves holds. */
+const five = filterOf(...["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map(titleOf));
+
+/**
+ * Clear filters, pressed outside the row after chips were added, shows the row from its start:
+ * the View's first chip drawn, not its tail (quality web-19, 7, review M2).
+ */
+export const ClearFiltersShowsTheRowFromItsStart: Story = {
+  name: "Clear filters shows the row from its start",
+  globals: wide,
+  args: { fields: [titleField], search: five, cleared: five },
+  render: inMain(BESIDE, adding(titleOf("Foxtrot"), titleOf("Golf"))),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(5));
+    await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+    await fromItsStart(canvasElement, 5);
+  },
+};
+
+/**
+ * Clear filters reached by Tab through the row's chips and pressed with Enter also shows the row
+ * from its start: the keys that passed through the row do not count as working in it (quality
+ * web-19, 7, re-check R1).
+ */
+export const ClearFiltersByKeyboardShowsTheRowFromItsStart: Story = {
+  ...ClearFiltersShowsTheRowFromItsStart,
+  name: "Clear filters by keyboard shows the row from its start",
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(5));
+    const clear = canvas.getByRole("button", { name: "Clear filters" });
+    canvas.getByRole("combobox", { name: "Filter" }).focus();
+    for (let i = 0; i < 12 && document.activeElement !== clear; i += 1) await userEvent.tab();
+    await expect(clear).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await fromItsStart(canvasElement, 5);
+  },
+};
+
+/**
+ * A chip edited in its own editor, opened from the row, is a change made in the row: the row stays
+ * near the chip, starting on a whole one, not at its start (quality web-19, 7, re-check R1).
+ */
+export const EditingAChipKeepsTheRowNearIt: Story = {
+  ...twoAdded,
+  name: "Editing a chip keeps the row near it",
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
+    await userEvent.click(canvas.getByRole("button", { name: /^Title contains Echo/ }));
+    const editor = await screen.findByRole("dialog", { name: "Filter by Title" });
+    await userEvent.type(within(editor).getByRole("textbox"), "s{Enter}");
+    await waitFor(() =>
+      expect(rowState(canvasElement).chips[4]).toHaveTextContent("Title contains Echos"),
+    );
+    await wholeInTheRow(canvasElement, () => []);
+    await expect(rowState(canvasElement).row.scrollLeft).toBeGreaterThan(0);
+  },
+};
+
+/**
+ * On a phone a chip's editor is a sheet, and it too is the row's: an edit applied there leaves the
+ * row near the chip, not at its start (quality web-19, 7, re-check 2 R3).
+ */
+export const EditingAChipKeepsTheRowNearItOnAPhone: Story = {
+  ...twoAdded,
+  name: "Editing a chip keeps the row near it, phone",
+  globals: { viewport: { value: "phone" } },
+  render: inMain(390, adding(titleOf("Delta"), titleOf("Echo"))),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    const { row } = rowState(canvasElement);
+    await waitFor(() => expect(row.scrollLeft).toBeGreaterThan(0));
+    const trigger = canvas.getByRole("button", { name: /^Title contains Echo/ });
+    await userEvent.click(trigger);
+    const editor = await screen.findByRole("dialog", { name: "Filter by Title" });
+    await userEvent.type(within(editor).getByRole("textbox"), "s");
+    await userEvent.click(within(editor).getByRole("button", { name: "Apply" }));
+    await waitFor(() =>
+      expect(rowState(canvasElement).chips[4]).toHaveTextContent("Title contains Echos"),
+    );
+    await expect(row.scrollLeft).toBeGreaterThan(0);
+  },
+};
+
+/**
+ * Another View, whose chips share the first with the one before, shows the row from its start:
+ * the View's first chip drawn, nothing moved for the chips it adds (quality web-19, 7, review M1).
+ */
+export const ChangingTheViewShowsTheRowFromItsStart: Story = {
+  name: "Changing the View shows the row from its start",
+  globals: wide,
+  args: { fields: [titleField], search: { view: "first", final_state: "active", ...three } },
+  render: inMain(BESIDE, () => ({
+    view: "second",
+    final_state: "active",
+    ...filterOf(longTitle("Delta"), longTitle("Echo"), longTitle("Foxtrot"), longTitle("Golf")),
+  })),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
+    await fromItsStart(canvasElement, 5);
+    await expect(rowState(canvasElement).chips[0]).toHaveTextContent("State: Active");
+    await expect(canvas.getByRole("button", { name: "Clear state" })).toBeVisible();
+  },
+};
+
+/** A list arrived at with more chips than the row holds shows the row from its start. */
+export const ArrivingShowsTheRowFromItsStart: Story = {
+  name: "Arriving shows the row from its start",
+  globals: wide,
+  args: { fields: [titleField], search: five },
+  render: inMain(BESIDE),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole("button", { name: /more filters/ })).toBeVisible();
+    await expect(rowState(canvasElement).row.scrollLeft).toBe(0);
+    await expect(rowState(canvasElement).chips[0]).not.toHaveAttribute("inert");
   },
 };
