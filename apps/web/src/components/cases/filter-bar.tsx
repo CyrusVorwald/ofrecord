@@ -30,7 +30,7 @@ import {
 } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
-import { ConditionChips, notWords } from "@/components/query/condition-chips";
+import { ConditionChips, CutTip, notWords } from "@/components/query/condition-chips";
 import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
 import { SearchField } from "@/components/search-field";
 import { inGroup, useActions } from "@/lib/actions";
@@ -1020,17 +1020,19 @@ function Chip({
   return (
     // The drill's chip gives way after the search box, its words cut before its clear (R3-3).
     // No chip is wider than the row it sits in, so the first is always wholly in view; its words
-    // stop at 14rem, about 16rem with its clear (web-18).
-    <ButtonGroup className={cn("max-w-full", from ? "min-w-28 shrink" : "shrink-0")}>
-      <ButtonGroupText className="min-w-0 max-w-56 text-xs font-normal">
-        {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
-        <span className="truncate">{label}</span>
-        {from && <span className="sr-only">, {from}</span>}
-      </ButtonGroupText>
-      <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>
-        <XIcon aria-hidden />
-      </Button>
-    </ButtonGroup>
+    // stop at 14rem, about 16rem with its clear (web-18), and a tooltip says them whole (web-19).
+    <CutTip words={label}>
+      <ButtonGroup className={cn("max-w-full", from ? "min-w-28 shrink" : "shrink-0")}>
+        <ButtonGroupText className="min-w-0 max-w-56 text-xs font-normal">
+          {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
+          <span className="truncate">{label}</span>
+          {from && <span className="sr-only">, {from}</span>}
+        </ButtonGroupText>
+        <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>
+          <XIcon aria-hidden />
+        </Button>
+      </ButtonGroup>
+    </CutTip>
   );
 }
 

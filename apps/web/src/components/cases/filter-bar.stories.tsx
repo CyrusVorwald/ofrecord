@@ -1576,3 +1576,99 @@ export const ArrivingShowsTheRowFromItsStart: Story = {
     await expect(rowState(canvasElement).chips[0]).not.toHaveAttribute("inert");
   },
 };
+
+/** The tooltip shown, if any. */
+const tipShown = () => document.querySelector('[data-slot="tooltip-content"]');
+
+/**
+ * A chip whose words are cut shows them whole in a tooltip on hover and on keyboard focus of its
+ * clear, never over its open editor (quality web-19, 5).
+ */
+export const CutChipNamesItsWords: Story = {
+  name: "A cut chip names its words",
+  globals: wide,
+  args: { fields: [titleField], search: { filter: longTitle("Sentinel") } },
+  render: inMain(560),
+  play: async ({ canvas, userEvent }) => {
+    const words = `Title contains ${longTitle("Sentinel").value}`;
+    const trigger = canvas.getByRole("button", { name: /^Title contains Sentinel/ });
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tipShown()).toHaveTextContent(words));
+    await userEvent.unhover(trigger);
+    await waitFor(() => expect(tipShown()).toBeNull());
+    // By the keyboard, on its clear.
+    const clear = canvas.getByRole("button", { name: "Clear Title" });
+    canvas.getByRole("combobox", { name: "Filter" }).focus();
+    for (let i = 0; i < 4 && document.activeElement !== clear; i += 1) await userEvent.tab();
+    await expect(clear).toHaveFocus();
+    await waitFor(() => expect(tipShown()).toHaveTextContent(words));
+    // With its editor open, the pointer over the chip shows none over the editor.
+    await userEvent.click(trigger);
+    await screen.findByRole("dialog", { name: "Filter by Title" });
+    await userEvent.unhover(trigger);
+    await userEvent.hover(trigger);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(tipShown()).toBeNull();
+  },
+};
+
+/**
+ * A tap as a touch screen makes it on `element`: the pointer events of a touch, then the mouse
+ * events the browser adds for it, at its middle.
+ */
+function tap(element: Element) {
+  const box = element.getBoundingClientRect();
+  const at = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: box.left + box.width / 2,
+    clientY: box.top + box.height / 2,
+  };
+  const touch = { ...at, pointerType: "touch", pointerId: 2, isPrimary: true };
+  for (const type of ["pointerover", "pointerenter", "pointerdown", "pointerup"])
+    element.dispatchEvent(new PointerEvent(type, { ...touch, bubbles: !type.endsWith("enter") }));
+  element.dispatchEvent(new PointerEvent("pointerout", touch));
+  element.dispatchEvent(new PointerEvent("pointerleave", { ...touch, bubbles: false }));
+  for (const type of ["mouseover", "mousemove", "mousedown", "mouseup", "click"])
+    element.dispatchEvent(new MouseEvent(type, at));
+}
+
+/**
+ * On a touch screen a cut chip shows no tooltip: a tap on it opens its editor, which shows its
+ * words, and tapping away leaves none (quality web-19, 5, review S3).
+ */
+export const CutChipShowsNoTipOnTouch: Story = {
+  name: "A cut chip shows no tooltip on touch",
+  tags: ["touch"],
+  globals: { viewport: { value: "tablet" } },
+  args: { fields: [titleField], search: { filter: longTitle("Sentinel") } },
+  render: inMain(560),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = await canvas.findByRole("button", { name: /^Title contains Sentinel/ });
+    tap(trigger);
+    await screen.findByRole("dialog", { name: "Filter by Title" });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(tipShown()).toBeNull();
+    tap(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(tipShown()).toBeNull();
+    // Tab reaching the chip later still names its words, on the first key (re-check R2).
+    canvas.getByRole("combobox", { name: "Filter" }).focus();
+    for (let i = 0; i < 4 && document.activeElement !== trigger; i += 1) await userEvent.tab();
+    await expect(trigger).toHaveFocus();
+    await waitFor(() => expect(tipShown()).not.toBeNull());
+  },
+};
+
+/** A chip whose words show whole has no tooltip. */
+export const WholeChipHasNoTip: Story = {
+  name: "A whole chip has no tooltip",
+  globals: wide,
+  args: { search: { overdue: true } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByText("Overdue"));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(tipShown()).toBeNull();
+  },
+};
