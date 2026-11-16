@@ -1145,8 +1145,16 @@ const caseFields = ["number", "title", "started", "finished", "updated"].map((k)
  * The pane beside a list `filteredSearch` narrows, which `went` follows, and the list's filter bar,
  * whose chips say the filter Show in the list leaves (R2-20 re-check, R1).
  */
-function BesideFiltered({ reading, fields = [] }: { reading?: Reading; fields?: ListField[] }) {
-  const [search, setSearch] = useState<CasesSearch>(filteredSearch);
+function BesideFiltered({
+  reading,
+  fields = [],
+  initial = filteredSearch,
+}: {
+  reading?: Reading;
+  fields?: ListField[];
+  initial?: CasesSearch;
+}) {
+  const [search, setSearch] = useState<CasesSearch>(initial);
   return (
     <InsightsBeside
       project={purchasing()}
@@ -1514,15 +1522,105 @@ const emptyOf = (field: { key: string; name: string }, name: string): Insight =>
   number: 2,
 });
 
+const noStageInTheList = showsInTheList(
+  emptyOf({ key: "stage", name: "Stage" }, "No stage"),
+  /^No stage/,
+  ["Title contains Sentinel", "Stage is empty"],
+);
 /** "No stage", the cases with none, as the list's Stage chip names it (web-19, X3). */
-export const ShowInTheListAddsNoStage: Story = {
-  ...showsInTheList(emptyOf({ key: "stage", name: "Stage" }, "No stage"), /^No stage/, [
-    "Title contains Sentinel",
-    "Stage is empty",
-  ]),
+export const ShowInTheListAddsNoStage: Story = noStageInTheList;
+
+/**
+ * At 1280 the chip Show in the list adds is the row's last, and the older one does not fit beside
+ * it: the row still starts on the added chip, with no part of the older one left before it, which
+ * the browser's limit on scrolling would leave (quality web-19, 7).
+ */
+export const ShowInTheListStartsTheRowOnTheAddedChip: Story = {
+  ...noStageInTheList,
+  globals: wide,
+  play: async (context) => {
+    await noStageInTheList.play?.(context);
+    const row = context.canvasElement.querySelector(".overflow-x-auto") as HTMLElement;
+    await waitFor(() => {
+      const added = row.lastElementChild as HTMLElement;
+      expect(added.textContent?.trim()).toBe("Stage is empty");
+      const gap = added.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+      // Whole, its words not cut by the space the row took to start there.
+      const words = added.querySelector(".truncate") as HTMLElement;
+      expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+    });
+    // That space goes once the reader works in the row and it resizes.
+    await context.userEvent.click(row);
+    row.style.maxWidth = `${row.clientWidth - 20}px`;
+    const spaced = () => [...row.children].filter((c) => (c as HTMLElement).style.marginInlineEnd);
+    await waitFor(() => expect(spaced()).toEqual([]));
+  },
 };
 
 /** The empty value of an Attribute lists its rows alone, as before (web-19, X3's scope). */
 export const NoRegionListsItsRowsOnly: Story = {
   ...listsItsRowsOnly(emptyOf(region, "No region"), /^No region/, "No region: 2 cases"),
+};
+
+/** The list's own filter as a row full of chips: the title and four words more. */
+const fullRow: CasesSearch = {
+  ...filteredSearch,
+  filter: {
+    and: [
+      filteredSearch.filter,
+      ...["Alpha", "Bravo", "Charlie", "Delta"].map((word) => ({
+        field: "title",
+        op: "contains" as const,
+        value: word,
+      })),
+    ],
+  },
+};
+
+/**
+ * Show in the list from fullscreen, beside a row full of chips at 1280: the list shows again and
+ * the chips it adds come into view, the older ones folding into "+N" (quality web-19, 7, review
+ * S1). Beside the pane the row is narrower than the two together, so the first starts the row,
+ * whole, and "+N" holds the second with the older ones.
+ */
+export const ShowInTheListBringsItsChipsIntoView: Story = {
+  globals: wide,
+  parameters: {
+    layout: "fullscreen",
+    page: true,
+    queries: [...besideParameters.queries, ...listQueries(), namedStages],
+  },
+  beforeEach: () => {
+    went.mockClear();
+    mockApi([[/GET .*\/insight\?/, () => json(200, withOther)]]);
+  },
+  render: () => <BesideFiltered reading={{ measure: "cases", slice: "stage" }} initial={fullRow} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole("button", { name: /^Other/ });
+    await userEvent.click(await menuItem(canvas, userEvent, "Fullscreen"));
+    await waitFor(() => expect(canvas.getByText("Sentinel the case list")).not.toBeVisible());
+    const [bar] = canvas.getAllByRole("button", { name: /^Other/ });
+    await userEvent.click(bar as HTMLElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Show in the list" }));
+    await waitFor(() => expect(canvas.getByText("Sentinel the case list")).toBeVisible());
+    const row = canvasElement.querySelector(".overflow-x-auto") as HTMLElement;
+    await waitFor(() => {
+      const box = row.getBoundingClientRect();
+      const [first, second] = [...row.children].slice(-2) as HTMLElement[];
+      expect([first?.textContent?.trim(), second?.textContent?.trim()]).toEqual([
+        "Stage is none of Review or Decision",
+        "Stage is not empty",
+      ]);
+      const clear = first?.querySelector('[aria-label="Clear Stage"]') as HTMLElement;
+      const at = (first as HTMLElement).getBoundingClientRect();
+      expect(Math.abs(at.left - box.left)).toBeLessThanOrEqual(1);
+      expect(clear.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 1);
+      expect(clear.closest("[inert]")).toBeNull();
+      // Every chip but the first added is in "+N": the older ones, and the second added.
+      expect(
+        canvas.getByRole("button", { name: `${row.children.length - 1} more filters` }),
+      ).toBeVisible();
+    });
+  },
 };
