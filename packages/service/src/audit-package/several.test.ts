@@ -208,8 +208,47 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       and: [{ ...tree.and[0], field: `attribute:${amount?.id}` }, tree.and[1]],
     });
     expect(bundle.filter.tree?.text).toMatch(/^Amount more than 100 and Started after 30 days ago/);
+    expect(bundle.filter.tree?.me).toBeNull();
     expect(unresolvedIds(bundle)).toEqual([]);
     expect(h.ports.staticPdf.lastHtml).toContain(`State is Active<br>${bundle.filter.tree?.text}`);
+  });
+
+  it('keeps the tree\'s "me" as typed and records who it was, whom its sentence names (owner, PR 6 review)', async () => {
+    const admin = h.people.admin;
+    const tree = {
+      or: [
+        { field: "started_by", op: "any_of", value: ["me", admin.id] },
+        { field: "started", op: "after", value: "-P30D" },
+      ],
+    };
+    const asked = await ask({ filter: { filter: tree } }, "admin");
+    await h.drain();
+    const files = await packageFiles(h, (await get(asked.id, "admin")).file_id);
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
+    expect(bundle.filter.tree?.filter).toEqual(tree);
+    expect(bundle.filter.tree?.me).toEqual({ id: admin.id, name: admin.displayName });
+    expect(bundle.filter.tree?.text).toMatch(new RegExp(`^Started by is ${admin.displayName} or `));
+    expect(bundle.filter.tree?.text).not.toMatch(/\bme\b/);
+    expect(bundle.filter.tree?.text?.split(admin.displayName)).toHaveLength(2);
+    expect(JSON.parse(text(files.get("manifest.json"))).generated_by.actor_id).toBe(admin.id);
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(h.ports.staticPdf.lastHtml).toContain(bundle.filter.tree?.text);
+
+    // Following is the requester's own, so a tree that follows names them too.
+    const following = await ask(
+      { filter: { filter: { or: [{ field: "following", op: "is", value: true }, tree.or[1]] } } },
+      "admin",
+    );
+    await h.drain();
+    const followed = AuditBundle.parse(
+      JSON.parse(
+        text(
+          (await packageFiles(h, (await get(following.id, "admin")).file_id)).get("package.json"),
+        ),
+      ),
+    );
+    expect(followed.filter.tree?.me).toEqual({ id: admin.id, name: admin.displayName });
+    expect(followed.filter.tree?.text).toMatch(new RegExp(`^Followed by ${admin.displayName} or `));
   });
 
   it("gives one case asked for by id on either path the same package", async () => {

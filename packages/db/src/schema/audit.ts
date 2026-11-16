@@ -102,7 +102,10 @@ export const auditPackages = pgTable(
     caseId: uuid("case_id"),
     /** The flat terms of the `list-cases` filter the package was asked for by, as the package prints them. */
     caseFilter: jsonb("case_filter").$type<unknown[]>(),
-    /** The filter's tree, its Attributes by id, with its sentence (`AuditFilterTree` in schemas). */
+    /**
+     * The filter's tree, its Attributes by id and a "me" as typed, who "me" was, with its sentence
+     * (`AuditFilterTree` in schemas).
+     */
     caseFilterTree: jsonb("case_filter_tree").$type<Record<string, unknown>>(),
     asOf: timestamptz("as_of").notNull(),
     formats: text("formats").array().notNull(),

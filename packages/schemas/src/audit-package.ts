@@ -449,9 +449,15 @@ export type AuditFilterTerm = z.infer<typeof AuditFilterTerm>;
 
 /**
  * The `list-cases` filter tree a package was asked for by (quality B-10): the tree as stored, its
- * Attributes named by id, and the case list's sentence for it.
+ * Attributes named by id and a "me" as typed; who "me" was when the package was asked for, the
+ * requester, when the tree names "me" or Following, else null; and the case list's sentence for
+ * it, which names that person where the tree says "me".
  */
-export const AuditFilterTree = z.strictObject({ filter: QueryFilter, text: z.string() });
+export const AuditFilterTree = z.strictObject({
+  filter: QueryFilter,
+  me: IdName.nullable(),
+  text: z.string(),
+});
 export type AuditFilterTree = z.infer<typeof AuditFilterTree>;
 
 export const AuditBundle = z.strictObject({
