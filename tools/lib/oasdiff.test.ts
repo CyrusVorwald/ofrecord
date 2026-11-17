@@ -151,11 +151,37 @@ describe("api:compat --update", () => {
     mkdirSync(join(root, "apps/api/openapi"), { recursive: true });
     writeFileSync(join(root, `apps/api/openapi/${V}.json`), JSON.stringify(doc(["id", "name"])));
     writeFileSync(join(root, "apps/api/openapi.json"), JSON.stringify(doc(["id"])));
+    // A checkout with no origin/main, so a rewrite names HEAD as the commit it was made from.
+    for (const args of [
+      ["init", "-q", "--initial-branch=main"],
+      ["add", "."],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "start",
+      ],
+    ]) {
+      const done = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+      assert.equal(done.status, 0, done.stderr);
+    }
   });
   after(() => rmSync(root, { recursive: true, force: true }));
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" });
   const snapshot = () => readFileSync(join(root, `apps/api/openapi/${V}.json`), "utf8");
+  const head = () =>
+    spawnSync("git", ["rev-parse", "--short=9", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+    }).stdout.trim();
 
   it("fails the check on a break", () => {
     const checked = run();
@@ -182,6 +208,65 @@ describe("api:compat --update", () => {
       changes: ["response-required-property-removed"],
     });
     assert.equal(run().status, 0);
+  });
+
+  // After the rewrite above, which absorbed the break.
+  it("appends each rewrite to the snapshot's history, with the commit it was made from", () => {
+    const again = run("--update", V, "another reason");
+    assert.equal(again.status, 0, again.stderr);
+    const note = (
+      JSON.parse(snapshot()) as {
+        info: {
+          "x-ofrecord-snapshot": { reason: string; history: { reason: string; commit: string }[] };
+        };
+      }
+    ).info["x-ofrecord-snapshot"];
+    assert.equal(note.reason, "another reason");
+    assert.deepEqual(
+      note.history.map((h) => [h.reason, h.commit]),
+      [
+        ["a reason", head()],
+        ["another reason", head()],
+      ],
+    );
+  });
+
+  // After the two above: with an origin/main behind HEAD, a rewrite names where it left main.
+  it("names the commit on main a rewrite was made from, not the branch's own", () => {
+    const base = head();
+    for (const args of [
+      ["update-ref", "refs/remotes/origin/main", "HEAD"],
+      ["add", "."],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "branch",
+      ],
+    ]) {
+      const done = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+      assert.equal(done.status, 0, done.stderr);
+    }
+    assert.notEqual(head(), base);
+    const third = run("--update", V, "a third reason");
+    assert.equal(third.status, 0, third.stderr);
+    const history = (
+      JSON.parse(snapshot()) as {
+        info: { "x-ofrecord-snapshot": { history: { reason: string; commit: string }[] } };
+      }
+    ).info["x-ofrecord-snapshot"].history;
+    assert.deepEqual(history.at(-1), {
+      reason: "a third reason",
+      date: history.at(-1)?.date,
+      commit: base,
+    });
   });
 });
 
