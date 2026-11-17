@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { answeredInstant, rowId } from "../inputs.ts";
 import { IMPORT_BYTES_MAX } from "../limits.ts";
-import { addressParts, attributeTypeNames } from "../lists.ts";
+import { addressParts, attributeTypeNames, importOnMatch, importStatuses } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { SLUG_LENGTH_MAX } from "../slug.ts";
@@ -30,13 +30,7 @@ export const IMPORT_UNDO_MS = 24 * 60 * 60_000;
 /** The most distinct values one column's review lists, those on the most rows first. */
 export const IMPORT_REVIEW_VALUES = 200;
 
-const importStatuses = ["draft", "applied", "undone"] as const;
 const rowOutcomes = ["create", "update", "skip"] as const;
-/**
- * What a row does whose name matches a record already there, when no unique attribute is mapped
- * (records-lists RL-5c): left out (the default), made to update that record, or made anyway.
- */
-export const importOnMatch = ["skip", "update", "create"] as const;
 
 /**
  * The mapping key of a column of record ids, a list's own export's "Record ID" (owner, 28 October):

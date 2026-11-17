@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpChannel } from "../history.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
+import { oauthClientAccess, oauthClientKinds } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -9,10 +10,6 @@ import { contract } from "../registry.ts";
  * MCP): an MCP client, or an OAuth client acting as a Member over REST, gets a token only once an
  * administrator allowed it here, and revoking it ends every token it holds at once.
  */
-const oauthClientAccess = ["read", "write"] as const;
-/** How the client names itself: a metadata document at its https address, or a registration. */
-const oauthClientKinds = ["metadata_document", "registered"] as const;
-
 const OAuthClientRow = z
   .object({
     id: z.string(),

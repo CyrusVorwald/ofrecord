@@ -1,20 +1,8 @@
+import { renditionKinds, uploadPurposes, versionStatuses } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** Why an upload was reserved, when not for a case's requirement at once (wave 7). */
-export const uploadPurposes = ["intake"] as const;
-
-export const documentVersionStatuses = ["received", "processed", "ready", "failed"] as const;
-export const renditionKinds = [
-  "text",
-  "pdf",
-  "thumbnail",
-  "accessible",
-  "embedding",
-  "summary",
-] as const;
 
 export const files = pgTable(
   "files",
@@ -104,7 +92,7 @@ export const documentVersions = pgTable(
     documentId: uuid("document_id").notNull(),
     versionNumber: integer("version_number").notNull(),
     fileId: uuid("file_id").notNull(),
-    status: text("status", { enum: documentVersionStatuses }).notNull().default("received"),
+    status: text("status", { enum: versionStatuses }).notNull().default("received"),
     failureReason: text("failure_reason"),
     /** `upload`, or the source provider. */
     source: text("source").notNull(),
@@ -134,7 +122,7 @@ export const documentVersions = pgTable(
       ...c.scoped(),
       c.ref(t.documentId, (): Scoped => documents),
       c.ref(t.fileId, (): Scoped => files),
-      c.oneOf(t.status, documentVersionStatuses),
+      c.oneOf(t.status, versionStatuses),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("source_changed", sql`${t.sourceChangedAt} is null or ${t.source} <> 'upload'`),
       c.unique(t.documentId, t.versionNumber),

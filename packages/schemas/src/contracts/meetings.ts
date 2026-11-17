@@ -6,8 +6,6 @@ import { answeredInstant, emailAddress, instant, named, rowId } from "../inputs.
 import { VALUES_MAX } from "../limits.ts";
 import {
   attendeeKinds,
-  CaptureRuleRef,
-  captureRuleActions,
   captureStates,
   consentEventKinds,
   meetingAcknowledgements,
@@ -16,7 +14,8 @@ import {
   meetingSources,
   platformStates,
   speakerSources,
-} from "../meetings.ts";
+} from "../lists.ts";
+import { CaptureRuleRef, captureRuleActions } from "../meetings.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 

@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/exports";
+import type { listExportKinds } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -53,7 +54,7 @@ const tooLarge = (noun: Noun) =>
 
 /** What the file and its export say the list is: the View's name, else the list's own. */
 interface Named {
-  kind: (typeof contracts.listExportKinds)[number];
+  kind: (typeof listExportKinds)[number];
   listName: string;
   noun: Noun;
   filename: string;

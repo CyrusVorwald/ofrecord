@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
 import { Channel } from "../history.ts";
 import {
@@ -16,26 +15,24 @@ import {
   timeZone,
 } from "../inputs.ts";
 import {
+  actorKinds,
   checksCeilings,
   emailAddressStates,
   holidaySets,
   homeViews,
+  joinMethods,
+  meetingAcknowledgements,
+  meetingAiSettings,
+  meetingCaptureSettings,
+  memberStatuses,
   permissionNames,
   themes,
   timeFormats,
 } from "../lists.ts";
-import {
-  CaptureRule,
-  meetingAcknowledgements,
-  meetingAiSettings,
-  meetingCaptureSettings,
-} from "../meetings.ts";
+import { CaptureRule } from "../meetings.ts";
 import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantListRow, ParticipantRow } from "./data.ts";
-
-/** A Member's standing: invited until first sign-in, active, or removed. */
-export const memberStatuses = ["invited", "active", "removed"] as const;
 
 /** Organization group (docs/api-surface.md, Organization). Row shapes are table rows in wire casing. */
 export const MemberRow = z
@@ -883,7 +880,7 @@ export const listProjectCounts = contract({
 export const JoinDomain = z
   .object({
     domain: z.string(),
-    verified_by: z.enum(["address", "dns"]).nullable(),
+    verified_by: z.enum(joinMethods).nullable(),
     verified_at: answeredInstant.nullable(),
     /** The TXT record to publish at the domain: `ofrecord-domain-verification=<token>`. */
     record: z.string(),

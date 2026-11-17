@@ -1,3 +1,16 @@
+import {
+  actorKinds,
+  checksCeilings,
+  holidaySets,
+  homeViews,
+  joinMethods,
+  meetingAcknowledgements,
+  meetingAiSettings,
+  meetingCaptureSettings,
+  memberStatuses,
+  themes,
+  timeFormats,
+} from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -25,33 +38,6 @@ import {
   timestamptz,
   updatedAt,
 } from "./columns.ts";
-
-export const actorKinds = [
-  "member",
-  "external_participant",
-  "agent",
-  "automation",
-  "api_token",
-  "system",
-  "check",
-  "app",
-] as const;
-export const memberStatuses = ["invited", "active", "removed"] as const;
-/** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
-export const checksCeilings = ["off", "advise", "require", "decide"] as const;
-/** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
-/** An Organization's meeting settings (wave 6), equal to `@ofrecord/schemas`' (meetings.ts). */
-export const meetingCaptureSettings = ["off", "notes", "transcript"] as const;
-export const meetingAiSettings = ["off", "on"] as const;
-export const meetingAcknowledgements = ["announcement", "members_click", "all_explicit"] as const;
-
-export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
-/** Where a Member lands on opening OfRecord (wave 7). */
-export const homeViews = ["inbox", "work", "project", "view"] as const;
-/** How a Member reads times: "14:05" or "2:05 pm" (wave 7, daily walkthrough D-14). */
-export const timeFormats = ["24h", "12h"] as const;
-/** The Member's theme: as their system says, or always light or dark (owner, 24 October). */
-export const themes = ["system", "light", "dark"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -420,8 +406,6 @@ export const members = pgTable(
     ];
   },
 );
-
-export const joinMethods = ["address", "dns"] as const;
 
 /**
  * Joining by email domain (owner, 22 October; review B1 and S2): a domain anyone signing in with a

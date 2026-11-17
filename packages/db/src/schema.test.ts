@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { attributeTypeNames } from "@ofrecord/schemas/lists";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
@@ -7,7 +8,7 @@ import { migrate } from "./migrate.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
-import { actingAs, insertStatement, type Queryable } from "./testing/session.ts";
+import { actingAs, insertStatement, type Queryable, type Row } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("schema structure", () => {
   let client: Client;
@@ -211,6 +212,81 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await state(other.caseId, `notice:${uuidv7()}`)).toBe("23514");
     expect(await state(null, `reminders:${fx.B.adminActorId}`)).toBeNull();
     expect(await state(null, `notice:${uuidv7()}`)).toBeNull();
+  });
+
+  it("keys an inbox group, a list and an unsent reply by the one UUID rule (quality schemas D-6)", async () => {
+    const [p] = fx.B.projects;
+    const actor = fx.B.adminActorId;
+    const NIL = "00000000-0000-0000-0000-000000000000";
+    const v7 = uuidv7();
+    // Version 0, all dashes, and the variant nibble `c`: what any 36 hex-and-dash characters took.
+    // An upper-case id was refused already, since the old class held no A-F; it stays as a guard.
+    const bad = [
+      "00000000-0000-0000-0000-000000000001",
+      "-".repeat(36),
+      `${v7.slice(0, 19)}c${v7.slice(20)}`,
+      uuidv7().toUpperCase(),
+    ];
+    const keys: { table: TableName; check: string; row: (id: string) => Row }[] = [
+      ...["notice", "reminders"].map((kind) => ({
+        table: "inbox_states" as const,
+        check: "inbox_states_group_key_check",
+        // No case, so the group's own check is the one that can refuse it, not the case's.
+        row: (id: string) => ({
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: null,
+          case_id: null,
+          group_key: `${kind}:${id}`,
+          actor_id: actor,
+          read_through: new Date(),
+          created_by_actor_id: actor,
+        }),
+      })),
+      ...["view", "records"].map((kind) => ({
+        table: "view_preferences" as const,
+        check: "view_preferences_view_key_check",
+        row: (id: string) => ({
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          actor_id: actor,
+          view_key: `${kind}:${id}`,
+          created_by_actor_id: actor,
+        }),
+      })),
+      {
+        table: "unsent_texts",
+        check: "unsent_texts_place_check",
+        row: (id: string) => ({
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          actor_id: actor,
+          project_id: p.id,
+          case_id: p.caseId,
+          place: `reply:${id}`,
+          body: "",
+          client_at: new Date(),
+          created_by_actor_id: actor,
+        }),
+      },
+    ];
+    for (const { table, check, row } of keys) {
+      for (const id of bad) {
+        const { text, values } = insertStatement(table, row(id));
+        expect(await adminB().error(text, values), `${table} ${id}`).toContain(check);
+      }
+      for (const id of [uuidv7(), NIL]) expect(await adminB().insert(table, row(id))).toBeNull();
+    }
+  });
+
+  it("checks an Attribute's type in the contract's order (quality schemas D-6)", async () => {
+    const { def } = await client
+      .query<{ def: string }>(
+        "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'attributes_type_check'",
+      )
+      .then((r) => r.rows[0] ?? { def: "" });
+    expect([...def.matchAll(/'([^']*)'/g)].map((m) => m[1])).toEqual([...attributeTypeNames]);
   });
 
   it("stores why no one is able to act on a Requirement exactly while no one is (db K-2)", async () => {

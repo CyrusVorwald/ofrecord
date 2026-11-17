@@ -1,3 +1,9 @@
+import {
+  disposalKinds,
+  heldMaterialKinds,
+  legalHoldKinds,
+  retentionClasses,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { boolean, date, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
@@ -5,29 +11,7 @@ import { files } from "./documents.ts";
 import { meetings } from "./meetings.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-/**
- * Retention and legal holds (wave 6, slice F; ADR 0018, section 8). The lists equal
- * `@ofrecord/schemas`' (records.ts).
- */
-export const legalHoldKinds = ["litigation", "records_request"] as const;
-export const retentionClasses = [
-  "case_file",
-  "intermediary_transcript",
-  "personal_notes",
-  "brief",
-  "page_revision",
-  "context_item",
-  "lead",
-] as const;
-export const disposalKinds = ["transcript_segments", "personal_notes"] as const;
-export const heldMaterialKinds = [
-  "transcript_segment",
-  "personal_notes",
-  "unsent_text",
-  "context_item",
-  "page_revision",
-  "held_copy",
-] as const;
+// Retention and legal holds (wave 6, slice F; ADR 0018, section 8).
 
 /**
  * A legal hold: placed by a records officer (`org.records.manage`), the creator, over Cases,

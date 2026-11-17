@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ModelStamp } from "../history.ts";
 import { answeredInstant, definitionRef, named, rowId } from "../inputs.ts";
-import { draftStatuses } from "../lists.ts";
+import { briefTriggers, draftStatuses, turnRoles, turnStatuses } from "../lists.ts";
 import { blockId, PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
@@ -90,13 +90,13 @@ const TurnDraft = z.object({ id: z.string(), operation: z.string(), confirmation
 const Turn = z
   .object({
     id: z.string(),
-    role: z.enum(["person", "assistant"]),
+    role: z.enum(turnRoles),
     /**
      * How it stands: an answer is `running` from before its first round until it ends `completed`,
      * `stopped` (Stop), or `failed`, its text then saying so; one whose work was cut off reads
      * `failed` once its time is past. The person's own turn is `completed`.
      */
-    status: z.enum(["running", "completed", "stopped", "failed"]),
+    status: z.enum(turnStatuses),
     text: z.string(),
     citations: z.array(TurnCitation),
     coverage: Coverage.nullable(),
@@ -221,7 +221,7 @@ export const askAssistant = contract({
 });
 
 /** Who set a brief off: the person who asked, or a meeting's transcript arriving. */
-const briefTrigger = z.enum(["person", "transcript"]);
+const briefTrigger = z.enum(briefTriggers);
 
 /**
  * A case brief (ADR 0018, section 4; ADR 0016, section 7): what the assistant drafted for one person

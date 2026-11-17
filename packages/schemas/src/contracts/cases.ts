@@ -7,7 +7,6 @@ import {
   filterFor,
   QueryCoverage,
 } from "../case-query.ts";
-import { evidenceKinds } from "../commands.ts";
 import { Evaluation } from "../evaluation.ts";
 import { Channel, HistoryEntryPublic } from "../history.ts";
 import {
@@ -26,20 +25,21 @@ import {
   assignmentStatuses,
   caseStates,
   checkRunResults,
+  checkSettings,
+  evidenceKinds,
   finalStates,
   outcomeEffects,
   requirementKinds,
   requirementStatuses,
   signInFactors,
   typeSources,
+  versionStatuses,
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
-import { checkSettings } from "../process-definition.ts";
 import { ATTRIBUTE_FIELD, countableFields } from "../query.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { SLUG_LENGTH_MAX } from "../slug.ts";
-import { versionStatuses } from "./documents.ts";
 
 /** Row shapes on the wire (docs/client-architecture.md: per-table rows; every Case carries `version`). */
 export const CaseRow = z

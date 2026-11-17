@@ -14,12 +14,18 @@ import {
   written,
 } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
-import { atOnceNoticeKinds, heldNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
+import {
+  atOnceNoticeKinds,
+  heldNoticeKinds,
+  notificationModes,
+  viewTabSources,
+  viewTargets,
+} from "../lists.ts";
 import { countedPage, Deleted, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { LOWER_UUID } from "../uuid.ts";
 import { builtinViewIds } from "../view-keys.ts";
-import { CaseDisplay, CaseViewDefinition, InsightSetting, ViewRow, viewTargets } from "../views.ts";
+import { CaseDisplay, CaseViewDefinition, InsightSetting, ViewRow } from "../views.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record, written in

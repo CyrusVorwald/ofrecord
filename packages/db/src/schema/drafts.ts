@@ -1,3 +1,11 @@
+import {
+  channelKinds,
+  channelModes,
+  draftOutcomeKinds,
+  permissionEffects,
+  ruleLayers,
+  storedDraftStatuses,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -22,8 +30,6 @@ import {
 } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-/** The lists equal `@ofrecord/schemas`' (drafts.ts). */
-export const draftStatuses = ["open", "sent", "discarded", "superseded"] as const;
 export const draftEventKinds = [
   "made",
   "edited",
@@ -33,11 +39,6 @@ export const draftEventKinds = [
   "restored",
   "superseded",
 ] as const;
-export const draftOutcomeKinds = ["sent_as_is", "sent_edited", "discarded"] as const;
-export const permissionEffects = ["act", "draft", "deny"] as const;
-export const ruleLayers = ["organization", "project", "person"] as const;
-export const channelModes = ["read_only", "draft_all", "default"] as const;
-export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
 
 /**
  * A Draft (ADR 0013, section 4; docs/data-model.md, Drafts): an operation and its input that the
@@ -76,7 +77,7 @@ export const drafts = pgTable(
     decision: jsonb("decision").notNull(),
     confirmation: text("confirmation").notNull(),
     changes: text("changes").array().notNull().default(emptyTextArray),
-    status: text("status", { enum: draftStatuses }).notNull(),
+    status: text("status", { enum: storedDraftStatuses }).notNull(),
     discardReason: text("discard_reason"),
     resolvedAt: timestamptz("resolved_at"),
     resolvedByActorId: uuid("resolved_by_actor_id"),
@@ -96,7 +97,7 @@ export const drafts = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.actor(t.ownerActorId, "owner_actor_id"),
       c.actor(t.resolvedByActorId, "resolved_by_actor_id"),
-      c.oneOf(t.status, draftStatuses),
+      c.oneOf(t.status, storedDraftStatuses),
       c.check("resolved", sql`(${t.status} = 'open') = (${t.resolvedAt} is null)`),
       c.check("reason", sql`${t.discardReason} is null or ${t.status} = 'discarded'`),
       c.check("discard_reason_length", sql`length(${t.discardReason}) <= 10000`),

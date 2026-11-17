@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type RetentionClass, retentionClasses } from "./lists.ts";
 
 /**
  * Retention classes and legal holds (ADR 0018, section 8; docs/process-definition.md, Retention).
@@ -8,21 +9,6 @@ import { z } from "zod";
  * federal records rules in 36 CFR 1222, or the agency's own schedule. A legal hold stops every way
  * material it covers could be deleted until it is released.
  */
-
-/**
- * Every class, in the order the product lists them. `case_file` is the Case's own record: minutes,
- * an added transcript, a frozen page, attached context. `lead` is a search result, never stored.
- */
-export const retentionClasses = [
-  "case_file",
-  "intermediary_transcript",
-  "personal_notes",
-  "brief",
-  "page_revision",
-  "context_item",
-  "lead",
-] as const;
-export type RetentionClass = (typeof retentionClasses)[number];
 
 /** How material of a class is kept, by default. `days` counts from the class's starting event. */
 export interface RetentionDefault {
@@ -142,25 +128,5 @@ export function retentionRuleFor(
   };
 }
 
-/** A hold for litigation, an audit, or an investigation, or for a pending records request. */
-export const legalHoldKinds = ["litigation", "records_request"] as const;
-
-/**
- * What a hold covers and an export reads, by kind. `held_copy` is earlier words a hold kept when
- * their writer or their app changed them.
- */
-export const heldMaterialKinds = [
-  "transcript_segment",
-  "personal_notes",
-  "unsent_text",
-  "context_item",
-  "page_revision",
-  "held_copy",
-] as const;
-export type HeldMaterialKind = (typeof heldMaterialKinds)[number];
-
 /** Days after release before deletion resumes, so a hold released by mistake can be placed again. */
 export const HOLD_RELEASE_DELAY_DAYS = 30;
-
-/** What the disposal job removes, by the kind its record names. */
-export const disposalKinds = ["transcript_segments", "personal_notes"] as const;

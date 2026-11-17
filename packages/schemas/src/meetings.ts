@@ -1,37 +1,6 @@
 import { z } from "zod";
 import { CAPTURE_RULES_MAX } from "./limits.ts";
-
-/**
- * Meetings' values (ADR 0018; DECISIONS.md, Values the ADRs rely on, ADR 0018 group), equal to the
- * database's lists (`@ofrecord/db`, schema/meetings.ts and tenancy.ts).
- */
-export const meetingSources = ["ofrecord", "teams", "upload"] as const;
-export const captureStates = ["scheduled", "starting", "capturing", "paused", "ended"] as const;
-export const attendeeKinds = ["member", "external_participant", "outside"] as const;
-export const consentEventKinds = [
-  "notice_sent",
-  "gate_answered",
-  "notice_spoken",
-  "notice_repeated",
-  "acknowledged",
-  "notified_by_announcement",
-  "paused",
-  "resumed",
-  "stopped",
-  "objected",
-  "speaker_excluded",
-  "redacted",
-] as const;
-export type ConsentEventKind = (typeof consentEventKinds)[number];
-export const speakerSources = ["channel", "platform", "confirmed"] as const;
-
-/** Capture: none, typed notes alone, or a transcript; each layer only lowers the one above. */
-export const meetingCaptureSettings = ["off", "notes", "transcript"] as const;
-export type MeetingCapture = (typeof meetingCaptureSettings)[number];
-export const meetingAiSettings = ["off", "on"] as const;
-export type MeetingAi = (typeof meetingAiSettings)[number];
-export const meetingAcknowledgements = ["announcement", "members_click", "all_explicit"] as const;
-export type MeetingAcknowledgement = (typeof meetingAcknowledgements)[number];
+import { meetingAiSettings, meetingCaptureSettings } from "./lists.ts";
 
 /**
  * What a capture rule does when it matches (Granola's policy actions): `block` stops capture,
@@ -98,11 +67,3 @@ export const ProcessMeetingSettings = z
   })
   .meta({ id: "ProcessMeetingSettings" });
 export type ProcessMeetingSettings = z.infer<typeof ProcessMeetingSettings>;
-
-/** Where a platform's transcript stands, and the calendars a person may connect (wave 6, slice C). */
-export const platformStates = [
-  "waiting",
-  "fetched",
-  "blocked_by_policy",
-  "not_transcribed",
-] as const;

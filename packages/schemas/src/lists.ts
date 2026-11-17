@@ -142,9 +142,12 @@ export const formFieldTypes = [
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 export const numericAttributeTypes = ["number", "currency", "rating"] as const;
 /** Attribute types that hold a day or an instant; a date literal is compared with these only. */
-export const dateAttributeTypes = ["date", "timestamp"] as const;
+export const dateAttributeTypes = [
+  "date",
+  "timestamp",
+] as const satisfies readonly AttributeTypeName[];
 /** Attribute types that hold true or false; a boolean literal is compared with these only. */
-export const booleanAttributeTypes = ["checkbox"] as const;
+export const booleanAttributeTypes = ["checkbox"] as const satisfies readonly AttributeTypeName[];
 
 /** What a Requirement asks for: a review, an approval, a submission, or an acknowledgement. */
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
@@ -292,6 +295,48 @@ export const delegableKinds = ["review", "approval", "submission"] as const;
 export const notificationModes = ["immediate", "daily", "off"] as const;
 export type NotificationMode = (typeof notificationModes)[number];
 /**
+ * Every kind of notice a `notifications` row stores: those held or sent at once below, the daily
+ * summary, and the kinds told some other way, each in the order the column was written.
+ */
+export const notificationKinds = [
+  "assigned",
+  "reassigned",
+  "returned",
+  "overdue",
+  "resent",
+  "job_failed",
+  "invited",
+  "mentioned",
+  "replied",
+  "checks_ceiling_raised",
+  "digest",
+  "decided",
+  "commented",
+  "reminder",
+  "due_soon",
+  "meeting_invited",
+  /** A Case newly matching a View the recipient subscribes to (wave 6). */
+  "view_matched",
+  /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
+  "no_one_able",
+  /** An export its requester asked for is ready to download (wave 7, SET-X6). */
+  "export_ready",
+  /** An import its importer applied in the background is done, or could not be (R2-S4). */
+  "import_done",
+  /** A reminder a Member set about a Case came due, in their Inbox alone (wave 7, IW-7). */
+  "self_reminder",
+  /** An outside participant's receipt for what they sent, and its acceptance (wave 7, outside O21). */
+  "received",
+  "accepted",
+  /**
+   * A delegate told that someone's decisions are theirs while that person is away, and that they
+   * are back once it ends early (wave 7, daily walkthrough D-5).
+   */
+  "delegated",
+  "delegation_ended",
+] as const;
+export type NotificationKind = (typeof notificationKinds)[number];
+/**
  * The kinds of notice a Member may hold for the daily summary or turn off, as Linear and GitHub let a
  * person choose for mentions, replies, and the activity on what they follow (docs/api-surface.md,
  * Notices): a mention, a reply, a decision or a comment on a case they follow, a raised check
@@ -304,7 +349,7 @@ export const heldNoticeKinds = [
   "commented",
   "checks_ceiling_raised",
   "view_matched",
-] as const;
+] as const satisfies readonly NotificationKind[];
 export type HeldNoticeKind = (typeof heldNoticeKinds)[number];
 /**
  * The kinds always sent at once, which no setting holds: each asks for work or carries what the
@@ -333,7 +378,7 @@ export const atOnceNoticeKinds = [
    */
   "delegated",
   "delegation_ended",
-] as const;
+] as const satisfies readonly NotificationKind[];
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
  * The kinds of notice the inbox lists (ADR 0012): what asks the reader to act, what was said to
@@ -365,7 +410,7 @@ export const inboxNoticeKinds = [
   /** Someone's decisions are the reader's while they are away, and back with them (D-5). */
   "delegated",
   "delegation_ended",
-] as const;
+] as const satisfies readonly NotificationKind[];
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
 /**
  * The orders `list-assignments` offers: by creation; by deadline, those without one last; or by
@@ -524,6 +569,10 @@ export const draftReasonSentences: Record<DraftReason, string> = {
  */
 export const draftStatuses = ["open", "stale", "sent", "discarded", "superseded"] as const;
 export type DraftStatus = (typeof draftStatuses)[number];
+/** A Draft's standing as `drafts.status` stores it: every one but `stale`, which is never stored. */
+export const storedDraftStatuses = ["open", "sent", "discarded", "superseded"] as const;
+/** What became of a sent or discarded Draft, as `draft_events` stores it and an Insight segments by. */
+export const draftOutcomeKinds = ["sent_as_is", "sent_edited", "discarded"] as const;
 
 /** A permission rule's effect, the strictest winning: deny, then draft, then act (ADR 0013, section 9). */
 export const permissionEffects = ["act", "draft", "deny"] as const;
@@ -697,6 +746,18 @@ export const requirementStatuses = [
   "ended",
 ] as const;
 export type RequirementStatus = (typeof requirementStatuses)[number];
+/**
+ * Where a Requirement stands as its row stores it: the engine's `storedStatus` keeps `blocked` and
+ * `ended` as `open`, and `needs_reconfirmation` as `satisfied`, so the column holds the rest.
+ */
+export const storedRequirementStatuses = [
+  "not_applicable",
+  "open",
+  "satisfied",
+  "waived",
+  "vetoed",
+  "withdrawn",
+] as const;
 
 /** What a Decision's outcome does to its Requirement. */
 export const outcomeEffects = [
@@ -733,3 +794,222 @@ export type Authority = (typeof authorities)[number];
 
 /** A slug as words, where no list names what it stands for: `claude-code` is "claude code". */
 export const slugWords = (slug: string): string => slug.replaceAll("-", " ");
+
+// The closed lists below are those a database column stores and a contract names, held here once
+// so packages/db's CHECKs and the contracts read the same list (quality schemas D-6).
+
+/** Who acts, and on what ground (docs/tenancy-and-authorization.md, Actors; docs/case-model.md, Authority). */
+export const actorKinds = [
+  "member",
+  "external_participant",
+  "agent",
+  "automation",
+  "api_token",
+  "system",
+  /** The Actor every Check of an Organization decides as (A). */
+  "check",
+  /** An App acting as itself through its Installation (ADR 0014, section 1); one per Installation. */
+  "app",
+] as const;
+export type ActorKind = (typeof actorKinds)[number];
+/** A Member's standing: invited until first sign-in, active, or removed. */
+export const memberStatuses = ["invited", "active", "removed"] as const;
+/** How a join domain was verified: by an administrator's own address there, or by a DNS record. */
+export const joinMethods = ["address", "dns"] as const;
+
+/** Meetings' values (ADR 0018; DECISIONS.md, Values the ADRs rely on, ADR 0018 group). */
+export const meetingSources = ["ofrecord", "teams", "upload"] as const;
+export const captureStates = ["scheduled", "starting", "capturing", "paused", "ended"] as const;
+export const attendeeKinds = ["member", "external_participant", "outside"] as const;
+export const consentEventKinds = [
+  "notice_sent",
+  "gate_answered",
+  "notice_spoken",
+  "notice_repeated",
+  "acknowledged",
+  "notified_by_announcement",
+  "paused",
+  "resumed",
+  "stopped",
+  "objected",
+  "speaker_excluded",
+  "redacted",
+] as const;
+export type ConsentEventKind = (typeof consentEventKinds)[number];
+export const speakerSources = ["channel", "platform", "confirmed"] as const;
+/** Capture: none, typed notes alone, or a transcript; each layer only lowers the one above. */
+export const meetingCaptureSettings = ["off", "notes", "transcript"] as const;
+export type MeetingCapture = (typeof meetingCaptureSettings)[number];
+export const meetingAiSettings = ["off", "on"] as const;
+export type MeetingAi = (typeof meetingAiSettings)[number];
+export const meetingAcknowledgements = ["announcement", "members_click", "all_explicit"] as const;
+export type MeetingAcknowledgement = (typeof meetingAcknowledgements)[number];
+/** Where a platform's transcript stands, and the calendars a person may connect (wave 6, slice C). */
+export const platformStates = [
+  "waiting",
+  "fetched",
+  "blocked_by_policy",
+  "not_transcribed",
+] as const;
+
+/** An Audit package's formats, and where its generation stands (docs/audit-package.md). */
+export const auditPackageFormats = ["pdf", "json", "csv"] as const;
+export type AuditPackageFormat = (typeof auditPackageFormats)[number];
+export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
+/**
+ * What an export holds: the whole organization, the audit log as filtered, or a case list or a
+ * records list too long to answer at once (wave 7, RL-1), built in the background as its requester.
+ */
+export const exportKinds = ["organization", "audit_log", "case_list", "record_list"] as const;
+export type ExportKind = (typeof exportKinds)[number];
+/** The kinds a person exports from a list they read, which they read and download themselves. */
+export const listExportKinds = [
+  "case_list",
+  "record_list",
+] as const satisfies readonly ExportKind[];
+/**
+ * Where an export stands: asked for, its audit packages being generated, ready to download until it
+ * expires, failed with the reason, or expired, when its file is gone.
+ */
+export const exportStatuses = ["queued", "building", "ready", "failed", "expired"] as const;
+export type ExportStatus = (typeof exportStatuses)[number];
+
+/** How strictly a Requirement holds (docs/process-definition.md, Schema). */
+export const enforcements = ["mandatory", "standard", "strict"] as const;
+export type Enforcement = (typeof enforcements)[number];
+/** A Check's setting, as authored and as in force on a run; `off` never runs. */
+export const checkSettings = ["advise", "require", "decide"] as const;
+/** How a Requirement came to be on a Case: from the definition, added by hand, or by a condition. */
+export const requirementOrigins = ["definition", "added", "condition"] as const;
+/** What a piece of Evidence is: a document, or a Form's response. */
+export const evidenceKinds = ["document", "form_response"] as const;
+export type EvidenceKind = (typeof evidenceKinds)[number];
+/**
+ * `case_history.command`: the registry's command names spelled with underscores (docs/data-model.md),
+ * including the Phase 2 ones the table already accepts.
+ */
+export const historyCommands = [
+  "start_case",
+  "decide",
+  "reconfirm",
+  "add_evidence",
+  "set_fact",
+  "reevaluate",
+  "add_requirement",
+  "remove_requirement",
+  "waive_requirement",
+  "override_veto",
+  "reassign",
+  "reopen_requirement",
+  "close_case",
+  "reopen_case",
+  "migrate_case",
+  "remind",
+] as const;
+export type HistoryCommand = (typeof historyCommands)[number];
+
+/** How far a Version has moved through processing (docs/documents.md, Processing). */
+export const versionStatuses = ["received", "processed", "ready", "failed"] as const;
+/**
+ * The derived forms of a Version (docs/documents.md, Renditions), as the renditions table stores
+ * them.
+ */
+export const renditionKinds = [
+  "text",
+  "pdf",
+  "thumbnail",
+  "accessible",
+  "embedding",
+  "summary",
+] as const;
+/** An import's standing: mapped and planned; applied, and open to an Undo; or undone. */
+export const importStatuses = ["draft", "applied", "undone"] as const;
+/**
+ * What a row does whose name matches a record already there, when no unique attribute is mapped
+ * (records-lists RL-5c): left out (the default), made to update that record, or made anyway.
+ */
+export const importOnMatch = ["skip", "update", "create"] as const;
+/** Why a run was kept: a number left the screen (owner, 2026-10-15). */
+export const queryRunReasons = ["kept", "copied", "exported", "cited", "agent"] as const;
+
+/**
+ * Every class, in the order the product lists them. `case_file` is the Case's own record: minutes,
+ * an added transcript, a frozen page, attached context. `lead` is a search result, never stored.
+ */
+export const retentionClasses = [
+  "case_file",
+  "intermediary_transcript",
+  "personal_notes",
+  "brief",
+  "page_revision",
+  "context_item",
+  "lead",
+] as const;
+export type RetentionClass = (typeof retentionClasses)[number];
+/** A hold for litigation, an audit, or an investigation, or for a pending records request. */
+export const legalHoldKinds = ["litigation", "records_request"] as const;
+/**
+ * What a hold covers and an export reads, by kind. `held_copy` is earlier words a hold kept when
+ * their writer or their app changed them.
+ */
+export const heldMaterialKinds = [
+  "transcript_segment",
+  "personal_notes",
+  "unsent_text",
+  "context_item",
+  "page_revision",
+  "held_copy",
+] as const;
+export type HeldMaterialKind = (typeof heldMaterialKinds)[number];
+/** What the disposal job removes, by the kind its record names. */
+export const disposalKinds = ["transcript_segments", "personal_notes"] as const;
+
+/** A webhook's standing: on, or off for one of `webhookDisabledReasons`. */
+export const webhookStatuses = ["active", "disabled"] as const;
+/**
+ * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
+ * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
+ * response enum (`x-ofrecord-open-enum`), so a reason added later is an addition.
+ */
+export const webhookDisabledReasons = [
+  "by_owner",
+  "failing",
+  "receiver_gone",
+  "owner_removed",
+] as const;
+/** A delivery's standing, which a webhook's last delivery and the delivery log answer. */
+export const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
+/**
+ * Why a case callback's wait ended: the case ended, it was cancelled, it expired, the receiver
+ * ended it, or the app was uninstalled.
+ */
+export const callbackEndReasons = [
+  "case_ended",
+  "cancelled",
+  "expired",
+  "receiver_ended",
+  "uninstalled",
+] as const;
+
+/** What an allowed OAuth client may do: read, or read and write. */
+export const oauthClientAccess = ["read", "write"] as const;
+/** How the client names itself: a metadata document at its https address, or a registration. */
+export const oauthClientKinds = ["metadata_document", "registered"] as const;
+
+/** Who spoke in an assistant conversation: the person, or the assistant. */
+export const turnRoles = ["person", "assistant"] as const;
+/**
+ * How a turn stands: an answer is `running` from before its first round until it ends `completed`,
+ * `stopped`, or `failed`; the person's own turn is `completed`.
+ */
+export const turnStatuses = ["running", "completed", "stopped", "failed"] as const;
+/** Who set a brief off: the person who asked, or a meeting's transcript arriving. */
+export const briefTriggers = ["person", "transcript"] as const;
+
+/** What a View may target: Cases, or the Records of one Object (`object_id`). */
+export const viewTargets = ["cases", "records"] as const;
+/**
+ * What a View row may target: the contract's targets, and the audit log's View, which its own
+ * operations name (owner, 22 October).
+ */
+export const storedViewTargets = [...viewTargets, "audit_events"] as const;

@@ -1,8 +1,8 @@
 import { asks, humanizeKey, inboxReason, SOMEONE, stepSubject } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
-import { exportKinds } from "@ofrecord/schemas/contracts/exports";
 import type { InboxAskStanding, InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
+import { exportKinds } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { actorFor } from "../cases/actor.ts";

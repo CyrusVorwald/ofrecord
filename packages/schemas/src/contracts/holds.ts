@@ -2,8 +2,8 @@ import { z } from "zod";
 import { holdScopeProblems } from "../hold-scope.ts";
 import { answeredDay, answeredInstant, isoDate, named, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
+import { heldMaterialKinds, legalHoldKinds } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
-import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
 import { contract } from "../registry.ts";
 
 /**

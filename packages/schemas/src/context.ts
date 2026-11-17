@@ -2,8 +2,8 @@ import { byCodeUnit } from "./order.ts";
 /**
  * The context item's vocabulary (ADR 0016, section 1; ADR 0014, section 7; docs/data-model.md,
  * Context): what came from which app, and how it reached a Case. Zod-free, so the web may import it.
- * The database's lists equal these (`@ofrecord/db`, schema/context.ts), and the port's kinds too
- * (`@ofrecord/ports`, context-source.ts).
+ * The database's columns store these lists (`@ofrecord/db`, schema/context.ts), and the port's kinds
+ * equal `contextKinds` (`@ofrecord/ports`, context-source.ts).
  */
 
 /** The apps a context item comes from, in the order the Context tab groups them. */

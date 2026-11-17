@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { actorKinds } from "./actors.ts";
 import { CaseDetail } from "./contracts/cases.ts";
 import { HeldCheck } from "./contracts/checks.ts";
 import { Channel } from "./history.ts";
+import { actorKinds } from "./lists.ts";
 import { Refusal } from "./refusal.ts";
 import { VerificationReport } from "./verification.ts";
 

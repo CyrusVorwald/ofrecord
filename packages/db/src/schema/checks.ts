@@ -1,3 +1,10 @@
+import {
+  checkRunAttachments,
+  checkRunMoments,
+  checkRunResults,
+  checkSettings,
+  checkUnavailableReasons,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { boolean, doublePrecision, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { caseRequirements, decisions } from "./case-state.ts";
@@ -6,19 +13,6 @@ import { createdAt, id, timestamptz } from "./columns.ts";
 import { processes, processVersions } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-export const checkRunAttachments = ["form", "document_type", "requirement", "return_ask"] as const;
-export const checkRunMoments = ["filling", "upload", "submit", "return", "decide"] as const;
-export const checkRunResults = ["clear", "concern", "unsure", "unavailable"] as const;
-export const checkUnavailableReasons = [
-  "timeout",
-  "model_error",
-  "no_text",
-  "input_missing",
-  "unsupported",
-  "refused",
-  "configuration_error",
-] as const;
-export const checkSettings = ["advise", "require", "decide"] as const;
 /** What an allowance limits: the runs `run-checks` asks, or a reviewer's Return suggestions. */
 export const checkAllowanceKinds = ["filling", "return"] as const;
 

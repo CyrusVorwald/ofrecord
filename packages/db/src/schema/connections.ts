@@ -1,7 +1,7 @@
+import { calendarProviders } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
-import { calendarProviders } from "./meetings.ts";
 import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
 
 /** What a person's grant reads: their calendar (ADR 0018, section 9) or their apps for context, their mail, chat, and files (ADR 0014, section 7). */

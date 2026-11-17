@@ -2,33 +2,13 @@ import { z } from "zod";
 import { authorityEnum, identificationMethodEnum } from "./actors.ts";
 import { HistoryDetail } from "./history-detail.ts";
 import { answeredInstant } from "./inputs.ts";
-import { channels, checkOverrideReasonKinds, requirementStatuses } from "./lists.ts";
-import { enforcements } from "./process-definition.ts";
-
-/**
- * `case_history.command`: the registry's command names spelled with underscores (docs/data-model.md),
- * including the Phase 2 ones the table already accepts. The db package keeps its own copy for the
- * column's check, since it imports no workspace package.
- */
-export const historyCommands = [
-  "start_case",
-  "decide",
-  "reconfirm",
-  "add_evidence",
-  "set_fact",
-  "reevaluate",
-  "add_requirement",
-  "remove_requirement",
-  "waive_requirement",
-  "override_veto",
-  "reassign",
-  "reopen_requirement",
-  "close_case",
-  "reopen_case",
-  "migrate_case",
-  "remind",
-] as const;
-export type HistoryCommand = (typeof historyCommands)[number];
+import {
+  channels,
+  checkOverrideReasonKinds,
+  enforcements,
+  historyCommands,
+  requirementStatuses,
+} from "./lists.ts";
 
 /**
  * Where a change came from: one of `channels`, `mcp:<client>` for a call through MCP, or

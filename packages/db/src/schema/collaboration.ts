@@ -1,3 +1,11 @@
+import {
+  emailAddressStates,
+  heldNoticeKinds,
+  notificationKinds,
+  notificationModes,
+  storedViewTargets,
+  viewTabSources,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -15,18 +23,12 @@ import {
 } from "drizzle-orm/pg-core";
 import { assignments } from "./case-state.ts";
 import { caseActorKeys, cases } from "./cases.ts";
-import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
+import { createdAt, emptyObject, id, keyId, timestamptz, updatedAt } from "./columns.ts";
 import { forms } from "./forms.ts";
 import { objects, records } from "./objects.ts";
 import { policies } from "./policies.ts";
 import { processes } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/**
- * What a View may target: Cases and an Object's Records, in a Project; and the Organization's audit
- * log (owner, 22 October), a View of no Project, read by whoever reads the audit log.
- */
-export const viewTargets = ["cases", "records", "audit_events"] as const;
 
 export const comments = pgTable(
   "comments",
@@ -181,7 +183,7 @@ export const inboxStates = pgTable(
       c.ref(t.caseId, (): Scoped => cases),
       c.actor(t.actorId),
       c.unique(t.organizationId, t.actorId, t.groupKey),
-      c.check("group_key", sql`${t.groupKey} ~ '^(case|notice|reminders):[0-9a-f-]{36}$'`),
+      c.check("group_key", sql`${t.groupKey} ~ '^(case|notice|reminders):${keyId}$'`),
       // A case's group names that case; any other names none (db D-12). The comparison is
       // null-safe, so a case group with no case is refused, not passed as unknown.
       c.check(
@@ -251,7 +253,7 @@ export const views = pgTable(
     /** Null only for a View of the audit log, which is the Organization's. */
     projectId: uuid("project_id"),
     name: text("name").notNull(),
-    target: text("target", { enum: viewTargets }).notNull(),
+    target: text("target", { enum: storedViewTargets }).notNull(),
     processId: uuid("process_id"),
     objectId: uuid("object_id"),
     definition: jsonb("definition").$type<Record<string, unknown>>().notNull(),
@@ -269,7 +271,7 @@ export const views = pgTable(
       c.ref(t.processId, (): Scoped => processes),
       c.ref(t.objectId, (): Scoped => objects),
       c.actor(t.ownerActorId),
-      c.oneOf(t.target, viewTargets),
+      c.oneOf(t.target, storedViewTargets),
       c.check(
         "subject",
         sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.objectId} is not null and ${t.processId} is null) or (${t.target} = 'audit_events' and ${t.processId} is null and ${t.objectId} is null)`,
@@ -317,15 +319,12 @@ export const viewPreferences = pgTable(
       c.actor(t.actorId),
       c.check(
         "view_key",
-        sql`${t.viewKey} ~ '^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40}|records:[0-9a-f-]{36})$'`,
+        sql`${t.viewKey} ~ '^(view:${keyId}|builtin:[a-z_-]{1,40}|records:${keyId})$'`,
       ),
       c.index(t.projectId),
     ];
   },
 );
-
-/** What a pinned View is a tab of: a Process's page, or a Record's (a Party's). */
-export const viewTabSources = ["process", "record"] as const;
 
 /**
  * A shared View pinned as a tab on a Process's page or a Record's page (wave 6; docs/data-model.md,
@@ -477,43 +476,6 @@ export const magicLinks = pgTable(
   },
 );
 
-export const notificationKinds = [
-  "assigned",
-  "reassigned",
-  "returned",
-  "overdue",
-  "resent",
-  "job_failed",
-  "invited",
-  "mentioned",
-  "replied",
-  "checks_ceiling_raised",
-  "digest",
-  "decided",
-  "commented",
-  "reminder",
-  "due_soon",
-  "meeting_invited",
-  /** A Case newly matching a View the recipient subscribes to (wave 6). */
-  "view_matched",
-  /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
-  "no_one_able",
-  /** An export its requester asked for is ready to download (wave 7, SET-X6). */
-  "export_ready",
-  /** An import its importer applied in the background is done, or could not be (R2-S4). */
-  "import_done",
-  /** A reminder a Member set about a Case came due, in their Inbox alone (wave 7, IW-7). */
-  "self_reminder",
-  /** An outside participant's receipt for what they sent, and its acceptance (wave 7, outside O21). */
-  "received",
-  "accepted",
-  /**
-   * A delegate told that someone's decisions are theirs while that person is away, and that they
-   * are back once it ends early (wave 7, daily walkthrough D-5).
-   */
-  "delegated",
-  "delegation_ended",
-] as const;
 export const notificationDropReasons = [
   "closed",
   "not_eligible",
@@ -575,17 +537,6 @@ const commentNoticeKinds = [
   "decided",
   "commented",
 ] as const satisfies readonly (typeof unassignedNoticeKinds)[number][];
-/** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
-export const notificationModes = ["immediate", "daily", "off"] as const;
-/** The kinds a Member may hold for the daily summary or turn off; every other kind is sent at once. */
-export const heldNoticeKinds = [
-  "mentioned",
-  "replied",
-  "decided",
-  "commented",
-  "checks_ceiling_raised",
-  "view_matched",
-] as const;
 
 /**
  * How a Member hears of one kind of notice (docs/data-model.md, Collaboration): one row per Actor
@@ -764,7 +715,7 @@ export const unsentTexts = pgTable(
       ),
       c.check(
         "place",
-        sql`((${t.caseId} is not null or ${t.recordId} is not null) and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} in ('intake', 'version')) or ((${t.formId} is not null or ${t.policyId} is not null) and ${t.place} = 'version') or (${t.objectId} is not null and ${t.place} = 'new')`,
+        sql`((${t.caseId} is not null or ${t.recordId} is not null) and ${t.place} ~ '^(comment|reply:${keyId}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} in ('intake', 'version')) or ((${t.formId} is not null or ${t.policyId} is not null) and ${t.place} = 'version') or (${t.objectId} is not null and ${t.place} = 'new')`,
       ),
       // A definition's draft is JSON, so it may be longer than words typed.
       c.check(
@@ -898,7 +849,6 @@ export const accessCodes = pgTable(
  * Organization's Members, who list its addresses already; written by the System from reports and
  * cleared by whoever sends again. `address` is lower-case.
  */
-export const emailAddressStates = ["bounced", "blocked", "complained"] as const;
 export const emailAddresses = pgTable(
   "email_addresses",
   {

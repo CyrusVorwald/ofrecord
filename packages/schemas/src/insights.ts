@@ -1,4 +1,4 @@
-import type { RequirementStatus } from "./lists.ts";
+import { draftOutcomeKinds, type RequirementStatus } from "./lists.ts";
 import {
   evidenceStates,
   evidenceWords,
@@ -44,7 +44,7 @@ export type InsightMeasure = (typeof insightMeasures)[number];
  */
 export const fixedSegments = {
   returned: { name: "Returned", values: ["returned", "not_returned"] },
-  draft_outcome: { name: "Draft outcome", values: ["sent_as_is", "sent_edited", "discarded"] },
+  draft_outcome: { name: "Draft outcome", values: draftOutcomeKinds },
 } as const;
 type FixedSegment = keyof typeof fixedSegments;
 

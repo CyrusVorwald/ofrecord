@@ -1,10 +1,16 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
 import { answeredDay, answeredInstant } from "./inputs.ts";
-import { finalStates, outcomeEffects, requirementKinds, requirementStatuses } from "./lists.ts";
-import { ConditionSpec, enforcements, milestoneFinals } from "./process-definition.ts";
+import {
+  enforcements,
+  finalStates,
+  outcomeEffects,
+  requirementKinds,
+  requirementOrigins,
+  requirementStatuses,
+} from "./lists.ts";
+import { ConditionSpec, milestoneFinals } from "./process-definition.ts";
 
-export const requirementOrigins = ["definition", "added", "condition"] as const;
 const stageStatuses = ["not_entered", "active", "complete", "ended"] as const;
 
 export const DecisionRef = z
