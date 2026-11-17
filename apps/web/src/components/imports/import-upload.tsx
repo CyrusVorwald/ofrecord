@@ -19,6 +19,7 @@ const CHOOSE_FILE = "import-choose";
  * the import's page opens on its plan. What is wrong with the file is the contract's sentence,
  * shown under the area, so the browser holds no rule of its own about it: a file over the
  * contract's size is refused by its check in the browser before it is sent, as a transcript's is.
+ * A file the browser cannot read says so there, and nothing is sent.
  */
 export function ImportUpload({ project, object }: { project: Project; object: DataObject }) {
   const id = useId();
@@ -27,8 +28,21 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
   const [over, setOver] = useState(false);
   const create = useWrite("create-import", { invalidates: [keys.lists("imports")] });
   useEffect(() => focusShown(document.getElementById(CHOOSE_FILE)), []);
+  // Files the browser could not read in a row, counted so each one is a new alert, said again;
+  // a file it reads clears the count.
+  const [unread, setUnread] = useState(0);
   const send = async (file: File) => {
-    const text = decodeSpreadsheet(await file.arrayBuffer());
+    let text: string;
+    try {
+      text = decodeSpreadsheet(await file.arrayBuffer());
+    } catch {
+      // Changed or moved since it was chosen (NotReadableError), or too long to hold as text, about
+      // 512 MiB (RangeError): nothing is sent, and an older answer does not show beside it.
+      create.reset();
+      setUnread((n) => n + 1);
+      return;
+    }
+    setUnread(0);
     create.mutate(
       { object_id: object.id, file_name: file.name, text },
       {
@@ -94,9 +108,9 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
         The first row names the columns. Up to 5,000 rows and 2 MB. Save a spreadsheet as CSV to
         import it.
       </p>
-      {problem ? (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
+      {unread > 0 || problem ? (
+        <p key={unread} role="alert" className="text-sm text-destructive">
+          {unread > 0 ? "This file could not be read." : problem}
         </p>
       ) : (
         create.error && <ErrorMessage error={create.error} />

@@ -92,3 +92,45 @@ export const TooLarge: Story = {
     await expect(sent).toEqual([]);
   },
 };
+
+/** A file whose read rejects, as one changed after it was chosen or too long to hold as text. */
+const unreadable = (name: string) => {
+  const file = new File(["Name\nAcme\n"], name, { type: "text/csv" });
+  file.arrayBuffer = () => Promise.reject(new RangeError("Invalid string length"));
+  return file;
+};
+
+/**
+ * A file the browser cannot read says so under the area and sends nothing; a second one says it
+ * again, in a new alert, so it is announced again; a file it can read then sends once and the
+ * sentence goes.
+ */
+export const CouldNotRead: Story = {
+  name: "Could not read",
+  beforeEach: () => {
+    sent.length = 0;
+    mockApi([
+      [
+        /POST .*\/imports$/,
+        () => {
+          sent.push("import");
+          return json(400, failure("invalid", "Held for the story."));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByLabelText("CSV file");
+    await userEvent.upload(input, unreadable("moved.csv"));
+    const first = await canvas.findByRole("alert");
+    await expect(first).toHaveTextContent("This file could not be read.");
+    await userEvent.upload(input, unreadable("moved-again.csv"));
+    await waitFor(() => expect(canvas.getByRole("alert")).not.toBe(first));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("This file could not be read.");
+    await settled();
+    await expect(sent).toEqual([]);
+    await userEvent.upload(input, new File(["Name\nAcme\n"], "good.csv", { type: "text/csv" }));
+    await waitFor(() => expect(sent).toEqual(["import"]));
+    await expect(canvas.queryByText("This file could not be read.")).toBeNull();
+  },
+};
