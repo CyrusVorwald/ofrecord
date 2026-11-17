@@ -1016,7 +1016,35 @@ export const Removed: Story = {
     await asked.findByText(PREVIEW);
     await userEvent.click(asked.getByRole("button", { name: "Remove member" }));
     await expect(await body.findByText("Removed Rowan Reviewer")).toBeVisible();
-    await waitFor(() => expect(canvas.getByRole("heading", { name: "Removed 2" })).toHaveFocus());
+    // Their row, drawn anew under Removed, where they went (D-1).
+    await keepsFocus(() => lineOf(id(2)));
+    await expect(canvas.getByRole("list", { name: "Removed members" })).toContainElement(
+      lineOf(id(2)),
+    );
+  },
+};
+
+const samRemoved = { ...sam, status: "removed" as const };
+/**
+ * Filtered to Invited, a cancelled invitation leaves the list shown: focus goes to the next invited
+ * row, and clearing the filter afterwards sends no focus to the removed row.
+ */
+export const RemovedWhileFiltered: Story = {
+  parameters: { queries: queries([...everyone, sam]), url: "/?status=invited" },
+  beforeEach: api([[/POST \/api\/v1\/members\/[^/]+\/remove$/, () => json(200, samRemoved)]], {
+    members: [...everyone, samRemoved],
+  }),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(2));
+    await choose(userEvent, "Sam Lee", "Cancel invitation");
+    await userEvent.click((await question()).getByRole("button", { name: "Cancel invitation" }));
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(1));
+    await keepsFocus(() => lineOf(id(4)));
+    await userEvent.click(canvas.getByRole("button", { name: "Clear status" }));
+    await waitFor(() => expect(rows(canvasElement)).toHaveLength(5));
+    await settled(canvasElement);
+    // Sam's row, now shown under Removed, takes no focus: the removal's focus was spent.
+    await expect(lineOf(sam.id)).not.toHaveFocus();
   },
 };
 

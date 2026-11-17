@@ -2,9 +2,9 @@ import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { DownloadIcon, PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -17,7 +17,7 @@ import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
-import { useFocusOn } from "@/lib/focus";
+import { focusShown, useFocusOn } from "@/lib/focus";
 import { counted, formatMonth } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
@@ -30,6 +30,7 @@ import {
   membersShown,
   standingOf,
 } from "@/lib/members";
+import { nextRow } from "@/lib/next-row";
 import { sortedByName } from "@/lib/order";
 import { saveText } from "@/lib/save-file";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
@@ -133,14 +134,35 @@ export function MembersPage() {
     false,
     { primary: true, ...(focusing ? { at: focusing } : {}) },
   );
-  // Focus by id once the page draws it: a member's line after a change, or the Removed group's
-  // heading after a removal, where the member went.
+  // Focus by id once the page draws it: a member's line after a change.
   const focusWhenShown = useFocusOn();
   const focusOn = (id: string) => {
     setFocusing(id);
     focusWhenShown(lineOf(id));
   };
-  const focusRemoved = () => focusWhenShown(REMOVED_HEADING);
+  // A member removed here, or on their own page (`removed`, as it sends them back), and the rows
+  // shown when they were: their row takes focus once it is drawn anew under Removed, as Apps'
+  // Uninstalled does; where the list shown leaves them out, the next row does, else the filter (D-1).
+  const sentBack = useRouterState({ select: (s) => s.location.state.removed });
+  const { history } = useRouter();
+  const [moved, setMoved] = useState<{ id: string; before: string[] } | undefined>(
+    sentBack ? { id: sentBack, before: [] } : undefined,
+  );
+  const land = useEffectEvent((at: { id: string; before: string[] }, listed: Member[]) => {
+    if (listed.find((m) => m.id === at.id)?.status !== "removed") return;
+    setMoved(undefined);
+    // Spent once landed: a reload of the entry, or Back to it, opens the list as any other.
+    const { href, state } = history.location;
+    if (state.removed) history.replace(href, { ...state, removed: undefined });
+    if (ids.includes(at.id)) return focusOn(at.id);
+    const asRows = (list: string[]) => list.map((id) => ({ id }));
+    const next = nextRow(asRows(at.before), new Set([at.id]), asRows(ids));
+    if (next) focusOn(next.id);
+    else focusShown(document.getElementById(FILTER_ID));
+  });
+  useEffect(() => {
+    if (moved) land(moved, members);
+  }, [moved, members]);
   const statusFilter: ListFilter<"status">[] = [
     {
       key: "status",
@@ -241,7 +263,6 @@ export function MembersPage() {
                 name={memberStatusNames[group.status]}
                 count={group.members.length}
                 layout="plain"
-                id={group.status === "removed" ? REMOVED_HEADING : undefined}
               />
               <ListGroup name={`${memberStatusNames[group.status]} members`} layout="plain">
                 {group.members.map((member) => (
@@ -259,7 +280,7 @@ export function MembersPage() {
                       openInvite({ email: member.email, name: member.display_name })
                     }
                     onDone={(gone) => {
-                      if (gone) focusRemoved();
+                      if (gone) setMoved({ id: member.id, before: ids });
                       else focusOn(member.id);
                     }}
                     item={itemProps(member.id)}
@@ -462,15 +483,12 @@ const memberRemoval = (memberId: string) =>
     gcTime: 0,
   });
 
-/** The Removed group's heading, where focus goes once a member is removed. */
-export const REMOVED_HEADING = "members-removed";
-
 /**
  * Removing a member, asked first in a dialog over the page with what it changes, read as it opens
  * (`get-member`): the cases waiting on them that move or wait on no one, and what it turns off
  * (admin walkthrough 3.5), as GitHub's removal names what is lost. The act waits for the sentence,
  * so it is never pressed on a consequence not shown (interaction standard EF-1). Removed, a toast
- * says so and focus goes to the Removed group.
+ * says so and focus goes to their row under Removed.
  */
 export function RemoveMember({
   member,
@@ -674,4 +692,11 @@ function MemberRow({
       )}
     </RowMenu>
   );
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The member just removed on their own page, whose row Members focuses under Removed. */
+    removed?: string;
+  }
 }

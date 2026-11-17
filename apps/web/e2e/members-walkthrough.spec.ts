@@ -23,6 +23,12 @@ type Roles = { items: { id: string; name: string }[] };
 
 /** The members' rows, and the first one, whose place is held while layers open over it. */
 const rows = (page: Page) => page.locator('li[id^="member-"]');
+/** A member's focusable line in the Removed group, where a removal lands focus (D-1). */
+const removedLine = (page: Page, email: string) =>
+  page
+    .getByRole("list", { name: "Removed members" })
+    .locator('[id^="member-"][id$="-line"]')
+    .filter({ hasText: email });
 
 async function memberByEmail(admin: SignedIn, email: string) {
   let cursor: string | null = null;
@@ -196,29 +202,42 @@ test("removing someone takes 3 presses and says first what it changes", async ({
       },
       3,
     );
-    await expect(page.getByRole("heading", { name: /^Removed \d+$/ })).toBeFocused();
+    await expect(removedLine(page, pat.email)).toBeFocused();
   });
 });
 
 /** Runs `task` on the page of a member invited for the test, opened from their row. */
-async function onPatsPage(page: Page, admin: SignedIn, task: () => Promise<void>) {
+async function onPatsPage(
+  page: Page,
+  admin: SignedIn,
+  task: (pat: { email: string; name: string }) => Promise<void>,
+) {
   await withPat(page, admin, async (pat, row) => {
     await row.getByRole("link", { name: pat.name }).click();
     await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
-    await task();
+    await task(pat);
   });
 }
 
-test("removing someone from their own page lands on Members with focus on the Removed group", async ({
+test("removing someone from their own page lands on Members with focus on their row under Removed", async ({
   page,
   signedIn,
 }) => {
-  await onPatsPage(page, await signedIn("admin"), async () => {
+  await onPatsPage(page, await signedIn("admin"), async (pat) => {
     await page.getByRole("button", { name: "Cancel invitation" }).click();
     const asked = page.getByRole("alertdialog");
     await asked.getByRole("button", { name: "Cancel invitation" }).click();
     await expect(page).toHaveURL(/\/settings\/members$/);
-    await expect(page.getByRole("heading", { name: /^Removed \d+$/ })).toBeFocused();
+    await expect(removedLine(page, pat.email)).toBeFocused();
+    // The landing is spent: a reload of the entry, or Back to it, opens the list as any other.
+    await page.reload();
+    await expect(removedLine(page, pat.email)).toBeVisible();
+    await expect(removedLine(page, pat.email)).not.toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
+    await page.goForward();
+    await expect(removedLine(page, pat.email)).toBeVisible();
+    await expect(removedLine(page, pat.email)).not.toBeFocused();
   });
 });
 
