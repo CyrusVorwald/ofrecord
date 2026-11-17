@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical } from "@ofrecord/engine";
 import type {
+  Channel,
   Drafted,
   DraftReason,
   DraftStatus,
@@ -8,6 +9,7 @@ import type {
   PermissionDecision,
 } from "@ofrecord/schemas";
 import { contracts } from "@ofrecord/schemas";
+import { channelName } from "@ofrecord/schemas/channel-words";
 import type { listDrafts } from "@ofrecord/schemas/contracts/drafts";
 import { reviewedInput, sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import type { Span } from "@ofrecord/schemas/provenance";
@@ -204,12 +206,16 @@ const draftUrlOf = (publicUrl: string, id: string) => `${new URL(publicUrl).orig
 
 /**
  * Who drafted each channel, as a label reads it: the client's name as the Organization's list has
- * it (`clientNames`), every client read in one statement.
+ * it (`clientNames`), every client read in one statement, its slug in words when the list does not
+ * hold it, never a raw channel (`channelName`).
  */
 async function draftersOf(tx: Tx, channels: readonly string[]): Promise<Map<string, string>> {
   const names = await clientNames(tx, channels);
   return new Map(
-    channels.map((c) => [c, c === "assistant" ? "the assistant" : (names.get(c) ?? c)]),
+    channels.map((c) => [
+      c,
+      c === "assistant" ? "the assistant" : channelName(c as Channel, names.get(c) ?? null),
+    ]),
   );
 }
 
@@ -255,7 +261,7 @@ export async function summariesOf(
       row,
       standings.get(row.id) ?? NO_CASE,
       subjects.get(row.id) ?? null,
-      by.get(row.drafted_via) ?? row.drafted_via,
+      by.get(row.drafted_via) ?? channelName(row.drafted_via as Channel),
     ),
   );
 }

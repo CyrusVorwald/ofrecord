@@ -111,6 +111,22 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     expect(detail.decision).toMatchObject({ effect: "draft", rule: { kind: "builtin" } });
   });
 
+  it("says who drafted it by a client the Organization's list does not hold as its slug in words", async () => {
+    const c = await h.purchaseToApproval();
+    const { body } = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Drafted by a client no one listed."),
+      mcp,
+    );
+    const mine = await h.run<{ items: { id: string; drafted_by: string }[] }>(
+      "list-drafts",
+      "approver",
+      {},
+    );
+    expect(mine.items.find((d) => d.id === body.draft.id)?.drafted_by).toBe("claude code");
+  });
+
   it("sends a Draft only from its owner's own web session, as the person, naming the Draft", async () => {
     const c = await h.purchaseToApproval();
     const { body } = await h.runFull<Drafted>(
