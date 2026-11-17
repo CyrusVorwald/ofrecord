@@ -146,7 +146,8 @@ export function Select({
 } & Omit<ComponentProps<typeof NativeSelect>, "onChange">) {
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
-      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+      {/* Its id names a group the select stands for, such as the process editor's Reminders. */}
+      <FieldLabel id={`${id}-label`} htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
         {label}
       </FieldLabel>
       <NativeSelect
