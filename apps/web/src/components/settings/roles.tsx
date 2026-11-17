@@ -129,21 +129,24 @@ export function RolesPage() {
 
 /**
  * Whether a role's holders may export lists as CSV (owner, 27 October), as Linear, Attio, and
- * HubSpot let an administrator keep export from a role. It changes who may act, so it waits for
- * the server: "Saving…" while out, the box as the server answers it, never painted first
- * (interaction standard FB-2). Admin holds every permission, so its box is held on, with why.
+ * HubSpot let an administrator keep export from a role. It changes who may act, so while it is
+ * sent the box shows the change being saved, from the write's own input, greyed, with "Saving…",
+ * and takes no other press; then the box as the server answers it, or refused, the stored choice
+ * with why (D-2, interaction standard FB-2). Admin holds every permission, so its box is held on.
  */
 function ExportSwitch({ role }: { role: Role }) {
   const save = useWrite("update-role", { invalidates: [keys.lists("roles"), keys.session()] });
   const offline = useOfflineReason();
   const admin = role.is_builtin && role.name === "Admin";
   const id = `role-${role.id}-export`;
+  // While saved, the change from the write's own input (D-2).
+  const saving = save.isPending ? save.variables?.input.permissions?.["project.export"] : undefined;
   return (
     <div className="flex flex-col gap-1">
       <Check
         id={id}
         label="Export lists as CSV"
-        checked={role.permissions.includes("project.export")}
+        checked={saving ?? role.permissions.includes("project.export")}
         disabled={admin || save.isPending || !!offline}
         description={
           save.isPending

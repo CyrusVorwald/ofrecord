@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
-import { json } from "@/testing/fixtures";
+import { failure, json } from "@/testing/fixtures";
 import * as rows from "@/testing/rows";
 import { administrator, mockApi, PROJECT_ID, page, withShell } from "@/testing/stories";
 import { RolesPage } from "./roles";
@@ -36,32 +36,32 @@ const grant = (n: number, memberId: string, roleId: string, projectId: string | 
   ...{ member_id: memberId, role_id: roleId, project_id: projectId },
 });
 
+/** The roles as the server holds them at first. */
+const roles = [
+  role(1, "Admin", [
+    "org.manage",
+    "org.members.manage",
+    "org.audit.read",
+    "project.read",
+    "project.export",
+  ]),
+  role(2, "Approver", [
+    "project.read",
+    "project.cases.read_all",
+    "project.write",
+    "project.assignments.complete",
+    "project.export",
+  ]),
+  role(3, "Requester", ["project.read", "project.write", "project.assignments.complete"]),
+];
+
 const meta = {
   title: "Settings/Roles",
   component: RolesPage,
   parameters: {
     layout: "fullscreen",
     queries: [
-      [
-        roleList.queryKey,
-        page([
-          role(1, "Admin", [
-            "org.manage",
-            "org.members.manage",
-            "org.audit.read",
-            "project.read",
-            "project.export",
-          ]),
-          role(2, "Approver", [
-            "project.read",
-            "project.cases.read_all",
-            "project.write",
-            "project.assignments.complete",
-            "project.export",
-          ]),
-          role(3, "Requester", ["project.read", "project.write", "project.assignments.complete"]),
-        ]),
-      ],
+      [roleList.queryKey, page(roles)],
       [memberList.queryKey, page([member(1, "Avery Admin"), member(2, "Rowan Reviewer")])],
       [
         grantList.queryKey,
@@ -118,33 +118,90 @@ export const Opened: Story = {
   },
 };
 
-/**
- * An administrator takes export from a role (owner, 27 October): the box waits for the server,
- * "Saving…" while out and never painted first, then shows what the server answered.
- */
+/** The roles as the server reads them again once Approver's export is taken away. */
+const approverWithoutExport = role(2, "Approver", [
+  "project.read",
+  "project.cases.read_all",
+  "project.write",
+  "project.assignments.complete",
+]);
 let switched: Record<string, unknown> | undefined;
+/** Whether the server answered the box's save, so its read again leaves export out. */
+let exportTaken = false;
+/** Answers the held save of the box when the story says. */
+let answerExport: (response: Response) => void = () => {};
+/** The box's save, held until the story answers it, and the roles read again after. */
+const holdExport = () => {
+  switched = undefined;
+  exportTaken = false;
+  mockApi([
+    [
+      /PATCH \/api\/v1\/roles\/[^/]+$/,
+      (_request, body) => {
+        switched = body;
+        return new Promise<Response>((resolve) => {
+          answerExport = resolve;
+        });
+      },
+    ],
+    // Read again after the answer: Approver without export once that was answered, else as it was.
+    [
+      /GET \/api\/v1\/roles/,
+      () =>
+        json(
+          200,
+          page(
+            exportTaken
+              ? roles.map((r) => (r.id === approverWithoutExport.id ? approverWithoutExport : r))
+              : roles,
+          ),
+        ),
+    ],
+  ]);
+};
+/** Opens Approver and presses its box, held: the change being saved shows at once (D-2). */
+const pressExport = async ({
+  canvas,
+  userEvent,
+}: Pick<Parameters<NonNullable<Story["play"]>>[0], "canvas" | "userEvent">) => {
+  await userEvent.click(canvas.getByText("Approver"));
+  const box = await canvas.findByRole("checkbox", { name: /Export lists as CSV/ });
+  await expect(box).toBeChecked();
+  await userEvent.click(box);
+  await waitFor(() => expect(box).toHaveAccessibleDescription("Saving…"));
+  await expect(box).not.toBeChecked();
+  await expect(box).toHaveAttribute("aria-disabled", "true");
+  await expect(box).toHaveFocus();
+  await waitFor(() => expect(switched).toEqual({ permissions: { "project.export": false } }));
+  return box;
+};
+
+/**
+ * An administrator takes export from a role (owner, 27 October): the box shows the change being
+ * saved at once, greyed, with "Saving…" (D-2), then what the server answered.
+ */
 export const ExportSwitched: Story = {
-  beforeEach: () =>
-    mockApi([
-      [
-        /PATCH \/api\/v1\/roles\/[^/]+$/,
-        async (_request, body) => {
-          switched = body;
-          await new Promise((done) => setTimeout(done, 300));
-          return json(200, role(2, "Approver", ["project.read", "project.cases.read_all"]));
-        },
-      ],
-    ]),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByText("Approver"));
-    const box = await canvas.findByRole("checkbox", { name: /Export lists as CSV/ });
+  beforeEach: holdExport,
+  play: async (context) => {
+    const box = await pressExport(context);
+    exportTaken = true;
+    answerExport(json(200, approverWithoutExport));
+    await waitFor(() => expect(box).not.toHaveAccessibleDescription("Saving…"));
+    await expect(box).not.toBeChecked();
+  },
+};
+
+/** Refused, the box shows the stored choice again, with the server's sentence. */
+export const ExportRefused: Story = {
+  beforeEach: holdExport,
+  play: async (context) => {
+    const box = await pressExport(context);
+    answerExport(json(400, failure("invalid", "Sentinel the role was not changed.")));
+    await expect(
+      await context.canvas.findByText("Sentinel the role was not changed."),
+    ).toBeVisible();
     await expect(box).toBeChecked();
-    await userEvent.click(box);
-    await waitFor(() => expect(box).toHaveAccessibleDescription("Saving…"));
-    // Not painted before the answer: a setting that changes who may act (FB-2).
-    await expect(box).toBeChecked();
-    await expect(box).toHaveAttribute("aria-disabled", "true");
-    await waitFor(() => expect(switched).toEqual({ permissions: { "project.export": false } }));
+    await expect(box).toHaveFocus();
   },
 };
 
