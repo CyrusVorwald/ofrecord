@@ -1201,6 +1201,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@ofrecord/schemas':
+        specifier: workspace:*
+        version: link:../schemas
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)

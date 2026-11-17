@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  RetentionRules,
-  retentionClasses,
-  retentionDefaults,
-  retentionRuleFor,
-} from "./records.ts";
+import { retentionClasses } from "./lists.ts";
+import { RetentionRules, retentionDefaults, retentionRuleFor } from "./records.ts";
 
 const messages = (r: { success: boolean; error?: { issues: { message: string }[] } }) =>
   r.success ? [] : (r.error?.issues.map((i) => i.message) ?? []);

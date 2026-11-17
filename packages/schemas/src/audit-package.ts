@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { actorKinds } from "./actors.ts";
 import { QueryFilter } from "./case-query.ts";
 import { AssignmentRow, DecisionRow, EvidenceRow } from "./contracts/cases.ts";
 import { CheckRunView } from "./contracts/checks.ts";
@@ -12,16 +11,21 @@ import {
 import { Channel, HistoryEntryPublic } from "./history.ts";
 import { answeredDay, answeredInstant } from "./inputs.ts";
 import {
+  actorKinds,
+  attendeeKinds,
   attributeOwnerKinds,
   attributeTypeNames,
+  auditPackageFormats,
+  consentEventKinds,
   finalStates,
+  legalHoldKinds,
+  meetingSources,
   noticeChannels,
   openChannels,
   outcomeEffects,
+  retentionClasses,
 } from "./lists.ts";
-import { attendeeKinds, consentEventKinds, meetingSources } from "./meetings.ts";
 import { StoredProcessDefinition } from "./process-definition.ts";
-import { legalHoldKinds, retentionClasses } from "./records.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
 
@@ -31,11 +35,8 @@ import { VerificationReport } from "./verification.ts";
  * Evidence, and Assignments derive from those rows; for the other kinds a drift test in the service
  * proves each public row schema parses the matching bundle item. A Decision's
  * `superseded_by_history_id` is null when a command after `as_of` superseded it. Every id has a name
- * beside it or resolves to one elsewhere in the same bundle.
+ * beside it or resolves to one elsewhere in the same bundle. Its formats and statuses are lists.ts's.
  */
-export const auditPackageFormats = ["pdf", "json", "csv"] as const;
-export type AuditPackageFormat = (typeof auditPackageFormats)[number];
-export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
 export const AUDIT_BUNDLE_SCHEMA_VERSION = 1;
 
 const IdName = z.strictObject({ id: z.string(), name: z.string() });

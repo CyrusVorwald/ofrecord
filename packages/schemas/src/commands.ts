@@ -9,14 +9,11 @@ import {
   IDS_MAX,
   VALUES_MAX,
 } from "./limits.ts";
-import { checkOverrideReasonKinds, INTAKE_FILES_MAX, typeSources } from "./lists.ts";
+import { checkOverrideReasonKinds, evidenceKinds, INTAKE_FILES_MAX, typeSources } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 import { NewReturnAsk } from "./return-asks.ts";
 
 // Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names.
-
-export const evidenceKinds = ["document", "form_response"] as const;
-export type EvidenceKind = (typeof evidenceKinds)[number];
 
 const rationale = written(COMMENT_MAX, "reason");
 const reason = rationale.min(1, "Enter a reason.");

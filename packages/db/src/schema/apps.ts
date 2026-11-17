@@ -1,3 +1,9 @@
+import {
+  callbackEndReasons,
+  deliveryStatuses,
+  webhookDisabledReasons,
+  webhookStatuses,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -12,23 +18,6 @@ import {
 import { cases } from "./cases.ts";
 import { createdAt, emptyTextArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** The lists equal `@ofrecord/schemas`' (contracts/webhooks.ts). */
-export const webhookStatuses = ["active", "disabled"] as const;
-export const webhookDisabledReasons = [
-  "by_owner",
-  "failing",
-  "receiver_gone",
-  "owner_removed",
-] as const;
-export const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
-export const callbackEndReasons = [
-  "case_ended",
-  "cancelled",
-  "expired",
-  "receiver_ended",
-  "uninstalled",
-] as const;
 
 /**
  * One App installed in one Organization (ADR 0014, section 1; docs/data-model.md, Apps): the

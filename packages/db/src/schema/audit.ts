@@ -1,3 +1,10 @@
+import {
+  auditPackageFormats,
+  auditPackageStatuses,
+  exportKinds,
+  exportStatuses,
+  listExportKinds,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -10,14 +17,17 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { createdAt, emptyObject, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
+import {
+  createdAt,
+  emptyObject,
+  id,
+  literals,
+  nonEmptySubsetOf,
+  timestamptz,
+  updatedAt,
+} from "./columns.ts";
 import { files } from "./documents.ts";
 import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
-
-export const auditPackageFormats = ["pdf", "json", "csv"] as const;
-export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
-export const exportKinds = ["organization", "audit_log", "case_list", "record_list"] as const;
-export const exportStatuses = ["queued", "building", "ready", "failed", "expired"] as const;
 
 /**
  * One export of the organization, of its audit log, or of a case list or a records list too long to
@@ -81,7 +91,7 @@ export const exportsTable = pgTable(
       uniqueIndex("exports_one_list_per_requester_unique")
         .on(t.organizationId, t.createdByActorId)
         .where(
-          sql`${t.kind} in ('case_list', 'record_list') and ${t.status} in ('queued', 'building')`,
+          sql`${t.kind} in (${literals(listExportKinds)}) and ${t.status} in ('queued', 'building')`,
         ),
     ];
   },

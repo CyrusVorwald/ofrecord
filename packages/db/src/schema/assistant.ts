@@ -1,3 +1,4 @@
+import { briefTriggers, turnRoles, turnStatuses } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -14,16 +15,6 @@ import { createdAt, emptyObject, emptyUuidArray, id, timestamptz, updatedAt } fr
 import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** The list equals a turn's `role` in `@ofrecord/schemas` (contracts/assistant.ts). */
-export const turnRoles = ["person", "assistant"] as const;
-
-/**
- * How a turn stands (quality F-1): an assistant turn is stored `running` before its first round and
- * ended `completed`, `stopped`, or `failed`; a person's turn is `completed` when stored. Equals the
- * contract's `status` (contracts/assistant.ts).
- */
-export const turnStatuses = ["running", "completed", "stopped", "failed"] as const;
 
 /**
  * The assistant's conversation (ADR 0013, section 2; docs/data-model.md, wave 6): its owner's
@@ -112,9 +103,6 @@ export const conversationTurns = pgTable(
     ];
   },
 );
-
-/** How a brief came to be made: a person asked, or a meeting's transcript arrived (ADR 0018, section 4). */
-export const briefTriggers = ["person", "transcript"] as const;
 
 /**
  * How a brief stands (quality F-7): stored `drafting` before its turn, each Draft named on it as it is

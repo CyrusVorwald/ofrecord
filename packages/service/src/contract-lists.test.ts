@@ -1,18 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import * as stored from "@ofrecord/db/schema";
 import * as ports from "@ofrecord/ports";
 import * as schemas from "@ofrecord/schemas";
 import * as context from "@ofrecord/schemas/context";
-import { importOnMatch } from "@ofrecord/schemas/contracts/imports";
 import { describe, expect, it } from "vitest";
 import { builtinRoles } from "./permissions.ts";
 
 /**
- * Closed lists a contract names are copied into packages/schemas, which imports no workspace
- * package. Each copy is bound here to its origin, the column's list in the database schema or the
- * service's own rules, by one test each; a list packages/schemas owns is named below with its
- * reason. A scan of packages/schemas finds every exported list, so a new one is bound or named.
+ * Closed lists a contract names live in packages/schemas. A database column's list is the contract's
+ * own, which packages/db imports from schemas' plain modules (DECISIONS.md, the entry on packages/db
+ * reading the closed lists a column stores). What remains to bind here are the copies kept by the
+ * service's own rules and by packages/ports, which imports no workspace package, one test each. A
+ * scan of packages/schemas finds every exported list, so each new one is bound, stored, or named
+ * below with its reason.
  */
 /** Every source file under `dir`, tests left out. */
 const sources = (dir: string): string[] =>
@@ -29,144 +29,37 @@ const within = (copy: readonly string[], origin: readonly string[]) => () => {
 };
 
 const bindings: Record<string, () => void> = {
-  actorKinds: same(schemas.actorKinds, stored.actorKinds),
-  assignmentStatuses: same(schemas.assignmentStatuses, stored.assignmentStatuses),
-  attributeOwnerKinds: same(schemas.attributeOwnerKinds, stored.attributeOwnerKinds),
-  // The column's order fixes its check constraint; the contract's is the picker's. The service's
-  // type rules and schemas' value checks are keyed by the contract's type (satisfies), so the
-  // compiler holds them to it.
-  attributeTypeNames: () =>
-    expect([...schemas.attributeTypeNames].sort()).toEqual([...stored.attributeTypes].sort()),
-  auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
-  auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
-  exportKinds: same(schemas.exportKinds, stored.exportKinds),
-  // The kinds a person exports from a list they read, which policies.ts's LIST_EXPORT names.
-  listExportKinds: within(schemas.listExportKinds, stored.exportKinds),
-  exportStatuses: same(schemas.exportStatuses, stored.exportStatuses),
-  // What an import's row matched by name does (records-lists RL-5c), the column's check.
-  importOnMatch: same(importOnMatch, stored.importOnMatch),
-  chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
-  identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
-  signInFactors: same(schemas.signInFactors, stored.signInFactors),
-  emailAddressStates: same(schemas.emailAddressStates, stored.emailAddressStates),
-  openChannels: same(schemas.openChannels, stored.openChannels),
-  noticeChannels: same(schemas.noticeChannels, stored.noticeChannels),
-  chatPlatforms: same(schemas.chatPlatforms, stored.chatPlatforms),
-  checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
-  checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),
-  checkRunResults: same(schemas.checkRunResults, stored.checkRunResults),
-  checkSettings: same(schemas.checkSettings, stored.checkSettings),
-  checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
-  checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
-  holidaySets: same(schemas.holidaySets, stored.holidaySets),
-  homeViews: same(schemas.homeViews, stored.homeViews),
-  timeFormats: same(schemas.timeFormats, stored.timeFormats),
-  themes: same(schemas.themes, stored.themes),
-  meetingSources: same(schemas.meetingSources, stored.meetingSources),
-  platformStates: same(schemas.platformStates, stored.platformStates),
-  calendarProviders: same(schemas.calendarProviders, stored.calendarProviders),
-  captureStates: same(schemas.captureStates, stored.captureStates),
-  attendeeKinds: same(schemas.attendeeKinds, stored.attendeeKinds),
-  consentEventKinds: same(schemas.consentEventKinds, stored.consentEventKinds),
   // The transcription port's own copy, which adapters write segments with, is the same list.
-  speakerSources: () => {
-    same(schemas.speakerSources, stored.speakerSources)();
-    same(ports.speakerSources, stored.speakerSources)();
-  },
-  meetingCaptureSettings: same(schemas.meetingCaptureSettings, stored.meetingCaptureSettings),
-  meetingAiSettings: same(schemas.meetingAiSettings, stored.meetingAiSettings),
-  meetingAcknowledgements: same(schemas.meetingAcknowledgements, stored.meetingAcknowledgements),
-  viewTabSources: same(schemas.viewTabSources, stored.viewTabSources),
-  // Context items (wave 6, slice K1), each the column's list.
-  contextSources: same(context.contextSources, stored.contextSources),
+  speakerSources: same(ports.speakerSources, schemas.speakerSources),
+  // The port's candidate kinds, typed apart since ports imports no workspace package.
   contextKinds: () => {
-    same(context.contextKinds, stored.contextKinds)();
-    // The port's candidate kinds, typed apart since ports imports no workspace package.
     const kinds: readonly ports.ContextCandidateKind[] = context.contextKinds;
-    expect(kinds).toHaveLength(stored.contextKinds.length);
+    expect(kinds).toHaveLength(context.contextKinds.length);
   },
-  contextLinkModes: same(context.contextLinkModes, stored.contextLinkModes),
-  contextVisibilities: same(context.contextVisibilities, stored.contextVisibilities),
-  enforcements: same(schemas.enforcements, stored.enforcements),
-  evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
-  typeSources: same(schemas.typeSources, stored.typeSources),
-  uploadPurposes: same(schemas.uploadPurposes, stored.uploadPurposes),
-  finalStates: same(schemas.finalStates, stored.finalStates),
-  historyCommands: same(schemas.historyCommands, stored.commands),
-  memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
-  notificationModes: same(schemas.notificationModes, stored.notificationModes),
-  heldNoticeKinds: same(schemas.heldNoticeKinds, stored.heldNoticeKinds),
-  // Every kind but the summary itself, a reminder a person set, told in the Inbox alone
-  // (`inbox_only`, wave 7), and an outside participant's receipt and result, which no Member's
-  // setting governs (wave 7, outside O21), is held or sent at once, never both.
-  atOnceNoticeKinds: () => {
-    within(schemas.atOnceNoticeKinds, stored.notificationKinds)();
-    expect(
-      [
-        ...schemas.atOnceNoticeKinds,
-        ...schemas.heldNoticeKinds,
-        "digest",
-        "self_reminder",
-        "received",
-        "accepted",
-      ].sort(),
-    ).toEqual([...stored.notificationKinds].sort());
-  },
-  outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
   // What an administrator switches on a role is among the permissions (owner, 27 October).
   switchablePermissions: within(schemas.switchablePermissions, schemas.permissionNames),
-  renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
-  requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
-  delegableKinds: same(schemas.delegableKinds, stored.delegableKinds),
-  // The judgements, a review and an approval, among the kinds a column holds.
-  judgementKinds: () => {
-    same(schemas.judgementKinds, ["review", "approval"])();
-    within(schemas.judgementKinds, stored.requirementKinds)();
-  },
-  // The attribute types a date literal and a boolean literal are compared with.
-  dateAttributeTypes: () => {
-    same(schemas.dateAttributeTypes, ["date", "timestamp"])();
-    within(schemas.dateAttributeTypes, stored.attributeTypes)();
-  },
-  booleanAttributeTypes: () => {
-    same(schemas.booleanAttributeTypes, ["checkbox"])();
-    within(schemas.booleanAttributeTypes, stored.attributeTypes)();
-  },
-  requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
-  // The column stores `blocked` and `ended` as `open` and `needs_reconfirmation` as `satisfied`
-  // (the engine's `storedStatus`), so it holds the evaluation's statuses less those three.
-  requirementStatuses: same(
-    schemas.requirementStatuses.filter(
-      (s) => s !== "blocked" && s !== "ended" && s !== "needs_reconfirmation",
-    ),
-    stored.requirementStatuses,
-  ),
-  versionStatuses: same(schemas.versionStatuses, stored.documentVersionStatuses),
-  // `stale` is derived on every read from the Case's version, never stored (ADR 0013, section 4).
-  draftStatuses: () => {
-    within(stored.draftStatuses, schemas.draftStatuses)();
-    expect(schemas.draftStatuses.filter((s) => s !== "stale")).toEqual([...stored.draftStatuses]);
-  },
-  permissionEffects: same(schemas.permissionEffects, stored.permissionEffects),
-  ruleLayers: same(schemas.ruleLayers, stored.ruleLayers),
-  channelModes: same(schemas.channelModes, stored.channelModes),
-  channelKinds: same(schemas.channelKinds, stored.channelKinds),
-  // The case and record Views' targets; the database also holds the audit log's, which its own
-  // operations name (owner, 22 October).
-  viewTargets: () => {
-    expect([...schemas.viewTargets, "audit_events"]).toEqual([...stored.viewTargets]);
-  },
-  pageKinds: same(schemas.pageKinds, stored.pageKinds),
-  referenceSourceKinds: same(schemas.referenceSourceKinds, stored.referenceSourceKinds),
-  referenceTargetKinds: same(schemas.referenceTargetKinds, stored.referenceTargetKinds),
-  queryRunReasons: same(schemas.queryRunReasons, stored.queryRunReasons),
-  retentionClasses: same(schemas.retentionClasses, stored.retentionClasses),
-  legalHoldKinds: same(schemas.legalHoldKinds, stored.legalHoldKinds),
-  heldMaterialKinds: same(schemas.heldMaterialKinds, stored.heldMaterialKinds),
-  disposalKinds: same(schemas.disposalKinds, stored.disposalKinds),
 };
+
+/**
+ * The lists packages/db imports from schemas for its columns, read from its source: every name in an
+ * `import { ... } from "@ofrecord/schemas/<module>"`, over one line or several.
+ */
+const stored = new Set(
+  sources(join(import.meta.dirname, "../../db/src")).flatMap((path) =>
+    [
+      ...readFileSync(path, "utf8").matchAll(
+        /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"@ofrecord\/schemas\/[\w-]+"/g,
+      ),
+    ].flatMap((m) =>
+      (m[1] ?? "")
+        .split(",")
+        .map((name) => name.trim().replace(/^type\s+/, ""))
+        .filter((name) => name !== ""),
+    ),
+  ),
+);
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
@@ -185,7 +78,7 @@ const schemasOwned: Record<string, string> = {
   captureRuleActions:
     "A capture rule's action, held in the Organization's settings and a Process definition as JSON; no column lists it (ADR 0018).",
   recordedLayers:
-    "The layers a decision names its rule by: the built-in rule set, then ruleLayers, which is bound; stored inside a Draft's decision and the audit log as JSON the service alone writes.",
+    "The layers a decision names its rule by: the built-in rule set, then ruleLayers, which the rules' column stores; stored inside a Draft's decision and the audit log as JSON the service alone writes.",
   draftReasons:
     "Why a write was held, stored in drafts.why and the audit log as text the gateway alone writes from this list (drafts/rules.ts), and a suggestion to a page (pages/suggest.ts).",
   spanAuthors:
@@ -204,10 +97,10 @@ const schemasOwned: Record<string, string> = {
   assignmentWhose:
     "Whose an assignment is, which list-assignments filters by, derived from assignee_actor_id on read; nothing stores it.",
   inboxNoticeKinds:
-    "The notice kinds list-inbox lists and filters by; a subset of the stored kinds, which heldNoticeKinds and atOnceNoticeKinds bind.",
+    "The notice kinds list-inbox lists and filters by; a subset of notificationKinds, the stored kinds, which the compiler holds (satisfies).",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",
   caseSorts: "The orders list-cases offers; a View stores one as JSON under its own schema.",
-  caseStates: "finalStates, which is bound, with active first.",
+  caseStates: "finalStates, which a case's column stores, with active first.",
   checkOverrideReasonKinds:
     "Stored inside case_history.check_overrides as JSON the service alone writes, read by StoredCheckOverride.",
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
@@ -227,7 +120,8 @@ const schemasOwned: Record<string, string> = {
   findingCodes:
     "The codes a verification finding carries; the engine's findings are typed by it, and a stored verification report is read with it, so a shipped code stays.",
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",
-  milestoneFinals: "Part of the Process definition; finalStates, which is bound, holds each.",
+  milestoneFinals:
+    "Part of the Process definition; finalStates, which a case's column stores, holds each.",
   numericAttributeTypes:
     "The attribute types a comparison may test; the engine and the process editor read this one list.",
   refusalCodes:
@@ -240,7 +134,8 @@ const schemasOwned: Record<string, string> = {
   caseTimeliness:
     "A Case's timeliness as the list groups it, derived on read from due times; nothing stores it.",
   finishedWindows: "Which finished Cases a list keeps; a View stores its choice as JSON.",
-  querySubjects: "What a case query chooses; a View's target is bound, and nothing else stores it.",
+  querySubjects:
+    "What a case query chooses; a View's target is stored, and nothing else stores it.",
   fieldKinds:
     "What a case query's field holds, derived from an Attribute's type; nothing stores it.",
   queryOperators:
@@ -255,6 +150,20 @@ const schemasOwned: Record<string, string> = {
   insightDisplays: "Graph, Table, or Number; stored only as JSON under InsightSetting.",
   evidenceStates:
     "Whether a Decision's decider opened the Evidence it names, derived on read from case_opens; nothing stores it.",
+  atOnceNoticeKinds:
+    "The kinds always sent at once; each is one of notificationKinds, which the compiler holds (satisfies), and lists.test.ts holds it and heldNoticeKinds to make up the stored kinds.",
+  judgementKinds:
+    "The Requirement kinds that judge, a review and an approval, pinned in lists.test.ts; each is one of requirementKinds, which the compiler holds (satisfies).",
+  dateAttributeTypes:
+    "The attribute types a date literal is compared with, pinned in lists.test.ts; each is an attribute type, which the compiler holds (satisfies).",
+  booleanAttributeTypes:
+    "The attribute types a boolean literal is compared with, pinned in lists.test.ts; each is an attribute type, which the compiler holds (satisfies).",
+  requirementStatuses:
+    "Where a Requirement stands as the engine evaluates it; the column stores storedRequirementStatuses, which lists.test.ts holds to it.",
+  draftStatuses:
+    "A Draft's standing as the contract answers it; the column stores storedDraftStatuses, which lists.test.ts holds to it.",
+  viewTargets:
+    "What a View may target in the contract; the column stores storedViewTargets, built from it with the audit log's target added.",
   submissionOutcomes:
     "What get-check-accuracy derives on read from the history; nothing stores them.",
 };
@@ -264,7 +173,7 @@ describe("contract lists", () => {
     bindings[name]?.();
   });
 
-  it("bind or name every closed list packages/schemas exports", () => {
+  it("bind, store, or name every closed list packages/schemas exports", () => {
     // An exported tuple of strings: `export const x = ["a", ...] as const`.
     const lists = sources(join(import.meta.dirname, "../../schemas/src")).flatMap((path) =>
       [...readFileSync(path, "utf8").matchAll(/export const (\w+)\s*=\s*\[([^\]]*)\]\s*as const/g)]
@@ -272,8 +181,12 @@ describe("contract lists", () => {
         .map((m) => m[1] ?? ""),
     );
     expect(lists.length).toBeGreaterThan(20);
-    const unaccounted = lists.filter((name) => !(name in bindings) && !(name in schemasOwned));
+    const unaccounted = lists.filter(
+      (name) => !(name in bindings) && !stored.has(name) && !(name in schemasOwned),
+    );
     expect(unaccounted).toEqual([]);
+    // A list db stores is not named as one schemas owns alone.
+    expect(Object.keys(schemasOwned).filter((n) => stored.has(n))).toEqual([]);
     // Every name listed here is still exported, so neither list outlives its list.
     expect(
       [...Object.keys(bindings), ...Object.keys(schemasOwned)].filter((n) => !lists.includes(n)),

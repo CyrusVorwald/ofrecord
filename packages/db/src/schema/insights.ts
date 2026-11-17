@@ -1,9 +1,7 @@
+import { queryRunReasons } from "@ofrecord/schemas/lists";
 import { jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamptz } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** Why a run was kept; equal to `@ofrecord/schemas`' `queryRunReasons`. */
-export const queryRunReasons = ["kept", "copied", "exported", "cited", "agent"] as const;
 
 /**
  * A query run (wave 6, slice V2; docs/data-model.md, Insights): a reading that left the screen,

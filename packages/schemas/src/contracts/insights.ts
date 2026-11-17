@@ -11,7 +11,7 @@ import {
   insightMeasures,
   insightPercentiles,
 } from "../insights.ts";
-import { permissionNames } from "../lists.ts";
+import { draftOutcomeKinds, permissionNames, queryRunReasons } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { querySubjects, timelinessValues } from "../query.ts";
 import { contract } from "../registry.ts";
@@ -217,7 +217,7 @@ export const DecisionListItem = z
     evidence_named: z.int(),
     evidence_opened: z.int(),
     /** What became of the Draft it was sent from, or null when no Draft. */
-    draft: z.enum(["sent_as_is", "sent_edited"]).nullable(),
+    draft: z.enum(draftOutcomeKinds).exclude(["discarded"]).nullable(),
   })
   .meta({ id: "DecisionListItem" });
 
@@ -270,9 +270,6 @@ export const listRequirements = contract({
   description:
     "The case steps a filter keeps, the open overdue ones first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on steps lands.",
 });
-
-/** Why a run was kept: a number left the screen (owner, 2026-10-15). */
-export const queryRunReasons = ["kept", "copied", "exported", "cited", "agent"] as const;
 
 /**
  * A query run's stored query (`query_runs.spec`), every part named, null where it was not given:

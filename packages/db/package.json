@@ -20,6 +20,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@ofrecord/schemas": "workspace:*",
     "drizzle-orm": "catalog:",
     "pg": "catalog:"
   },

@@ -1,27 +1,10 @@
+import { attributeOwnerKinds, attributeTypeNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { boolean, foreignKey, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { processes } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-export const attributeOwnerKinds = ["object", "process"] as const;
-export const attributeTypes = [
-  "text",
-  "number",
-  "currency",
-  "date",
-  "timestamp",
-  "checkbox",
-  "select",
-  "multi_select",
-  "rating",
-  "email",
-  "phone",
-  "location",
-  "record_reference",
-  "actor_reference",
-] as const;
 
 export const attributes = pgTable(
   "attributes",
@@ -35,7 +18,7 @@ export const attributes = pgTable(
     processId: uuid("process_id"),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
-    type: text("type", { enum: attributeTypes }).notNull(),
+    type: text("type", { enum: attributeTypeNames }).notNull(),
     isRequired: boolean("is_required").notNull().default(false),
     isUnique: boolean("is_unique").notNull().default(false),
     isMultiValue: boolean("is_multi_value").notNull().default(false),
@@ -54,7 +37,7 @@ export const attributes = pgTable(
       c.ref(t.objectId, (): Scoped => objects),
       c.ref(t.processId, (): Scoped => processes),
       c.oneOf(t.ownerKind, attributeOwnerKinds),
-      c.oneOf(t.type, attributeTypes),
+      c.oneOf(t.type, attributeTypeNames),
       c.check(
         "owner",
         sql`(${t.ownerKind} = 'object' and ${t.objectId} is not null and ${t.processId} is null) or (${t.ownerKind} = 'process' and ${t.processId} is not null and ${t.objectId} is null)`,

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { eventTypes, privateEventTypes } from "../events.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
+import {
+  callbackEndReasons,
+  deliveryStatuses,
+  webhookDisabledReasons,
+  webhookStatuses,
+} from "../lists.ts";
 import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -24,8 +30,6 @@ const webhookUrl = z
 
 /** Every event but those that never leave OfRecord (`privateEventTypes`). */
 const webhookEvent = z.enum(eventTypes).exclude(privateEventTypes);
-/** A delivery's standing, which a webhook's last delivery and the delivery log answer. */
-const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
 
 /** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
@@ -35,13 +39,6 @@ const events = z
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
-const webhookStatuses = ["active", "disabled"] as const;
-/**
- * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
- * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
- * response enum (`x-ofrecord-open-enum`), so a reason added later is an addition.
- */
-const disabledReasons = ["by_owner", "failing", "receiver_gone", "owner_removed"] as const;
 export const WebhookRow = z
   .object({
     id: z.string(),
@@ -50,7 +47,7 @@ export const WebhookRow = z
     /** The event types it sends; empty sends every type its owner reads. */
     events: z.array(webhookEvent),
     status: z.enum(webhookStatuses),
-    disabled_reason: z.enum(disabledReasons).nullable(),
+    disabled_reason: z.enum(webhookDisabledReasons).nullable(),
     disabled_at: answeredInstant.nullable(),
     /** The Member or App Actor it belongs to, whose reading decides what it delivers. */
     owner_actor_id: z.string(),
@@ -300,9 +297,7 @@ const CaseCallbackRow = z
     expires_at: answeredInstant,
     ended_at: answeredInstant.nullable(),
     /** Why the wait ended: the case ended, it was cancelled, it expired, the receiver ended it, or the app was uninstalled. */
-    end_reason: z
-      .enum(["case_ended", "cancelled", "expired", "receiver_ended", "uninstalled"])
-      .nullable(),
+    end_reason: z.enum(callbackEndReasons).nullable(),
   })
   .meta({ id: "CaseCallback" });
 

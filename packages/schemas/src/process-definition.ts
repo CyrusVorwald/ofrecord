@@ -2,7 +2,13 @@ import { z } from "zod";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
 import { appSlug, dayOf, definitionId, definitionIdUpTo, key, named, slug } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
-import { outcomeEffects, requirementKinds } from "./lists.ts";
+import {
+  checkSettings,
+  type Enforcement,
+  enforcements,
+  outcomeEffects,
+  requirementKinds,
+} from "./lists.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
 import { DEFINITION_ID_MAX, SLUG_LENGTH_MAX } from "./slug.ts";
@@ -12,11 +18,8 @@ import { DEFINITION_ID_MAX, SLUG_LENGTH_MAX } from "./slug.ts";
  * are strict, so a field the schema does not name is refused. The engine applies defaults at
  * verification and evaluation, never these schemas, so a saved definition is exactly what the
  * author wrote; `defaultEnforcement` is held here only so the engine and the Audit package read
- * one value.
+ * one value. A Requirement that names no enforcement is standard.
  */
-export const enforcements = ["mandatory", "standard", "strict"] as const;
-export type Enforcement = (typeof enforcements)[number];
-/** A Requirement that names no enforcement is standard. */
 export const defaultEnforcement: Enforcement = "standard";
 const impactEffects = ["reconfirm", "keep"] as const;
 export const comparisons = ["<", "<=", ">", ">="] as const;
@@ -94,8 +97,6 @@ export const STEERING_PROBE =
  * set), so its measured recall describes every run (service C-3).
  */
 export const STEERING_PROBE_AT = 0.8;
-/** A Check's setting, as authored and as in force on a run; `off` never runs. */
-export const checkSettings = ["advise", "require", "decide"] as const;
 /**
  * What a value Check finds: a number, an amount, a date, or a short text such as a name (wave 7, a
  * vendor read from a quote), which compares equal only, ignoring case and spacing.

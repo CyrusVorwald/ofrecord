@@ -1,6 +1,6 @@
 {
-  "date": "2026-11-07",
-  "reason": "web-15: the touch tags split two story clones, so 41 are listed, not 43, though no duplication fell; ratchet: apiFetch fell to 17 on main (web-5b1)",
+  "date": "2026-11-17",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -39,7 +39,7 @@
     "packages/adapters/oidc/src/testing/fake-provider.ts: const server: Server = createServer(async (req, res) => {": 37,
     "packages/engine/src/difference.ts: function changesOf(before: Evaluation, after: Evaluation) {": 32,
     "packages/engine/src/evaluate/requirements.ts: function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {": 31,
-    "packages/engine/src/writing.test.ts: it(\"writes every explanation and difference by the rules\", () => {": 50,
+    "packages/engine/src/writing.test.ts: it(\"writes every explanation and difference by the rules\", () => {": 49,
     "packages/engine/src/writing.test.ts: it(\"writes every history sentence by the rules\", () => {": 80,
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {": 17,
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {": 20,

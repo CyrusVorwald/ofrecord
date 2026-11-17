@@ -1,11 +1,9 @@
+import { oauthClientAccess, oauthClientKinds } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
 
-/** The lists equal `@ofrecord/schemas`' (contracts/oauth.ts). */
-export const oauthClientKinds = ["metadata_document", "registered"] as const;
-export const oauthClientAccess = ["read", "write"] as const;
 export const oauthScopes = ["read", "read write"] as const;
 
 /**

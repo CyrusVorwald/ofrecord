@@ -1,34 +1,15 @@
+import {
+  contextKinds,
+  contextLinkModes,
+  contextSources,
+  contextVisibilities,
+} from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** The lists equal `@ofrecord/schemas`' (context.ts). */
-export const contextSources = [
-  "teams",
-  "outlook",
-  "slack",
-  "sharepoint",
-  "onedrive",
-  "google_drive",
-  "box",
-  "docusign",
-  "servicenow",
-  "upload",
-  "ofrecord",
-  "local",
-] as const;
-export const contextKinds = [
-  "meeting",
-  "mail_thread",
-  "chat_thread",
-  "document",
-  "request",
-] as const;
-export const contextLinkModes = ["person", "rule", "suggestion"] as const;
-export const contextVisibilities = ["case", "title_only"] as const;
 
 /**
  * Something from an app people already use that bears on a Case and has no OfRecord row of its own:

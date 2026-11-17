@@ -1,3 +1,4 @@
+import { chatIdentityBases, chatPlatforms } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { bigint, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { assignments } from "./case-state.ts";
@@ -5,9 +6,8 @@ import { cases } from "./cases.ts";
 import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-/** Approval cards in chat (ADR 0014; docs/data-model.md, Chat). The lists equal `@ofrecord/schemas`'. */
-export const chatPlatforms = ["teams", "slack"] as const;
-export const chatIdentityBases = ["connected", "entra_same_tenant"] as const;
+// Approval cards in chat (ADR 0014; docs/data-model.md, Chat).
+
 /**
  * Where one copy of a card stands: `open` with its buttons, `recording` from a press until the
  * decision job settles, `decided` once the Assignment closed on a Decision, `refused` with the

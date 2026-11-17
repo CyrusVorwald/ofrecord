@@ -1,3 +1,4 @@
+import { finalStates, historyCommands } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -24,28 +25,6 @@ import { formResponses } from "./forms.ts";
 import { records } from "./objects.ts";
 import { processes, processVersions } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-export const finalStates = ["approved", "closed", "rejected"] as const;
-
-/** Registry names with underscores (docs/data-model.md). */
-export const commands = [
-  "start_case",
-  "decide",
-  "reconfirm",
-  "add_evidence",
-  "set_fact",
-  "reevaluate",
-  "add_requirement",
-  "remove_requirement",
-  "waive_requirement",
-  "override_veto",
-  "reassign",
-  "reopen_requirement",
-  "close_case",
-  "reopen_case",
-  "migrate_case",
-  "remind",
-] as const;
 
 export const cases = pgTable(
   "cases",
@@ -184,7 +163,7 @@ export const caseHistory = pgTable(
     caseId: uuid("case_id").notNull(),
     processVersionId: uuid("process_version_id").notNull(),
     sequence: bigint("sequence", { mode: "number" }).notNull(),
-    command: text("command", { enum: commands }).notNull(),
+    command: text("command", { enum: historyCommands }).notNull(),
     caseRequirementId: uuid("case_requirement_id"),
     attributeValueId: uuid("attribute_value_id"),
     actorId: uuid("actor_id").notNull(),
@@ -233,7 +212,7 @@ export const caseHistory = pgTable(
       c.actor(t.actorId),
       c.actor(t.onBehalfOfActorId),
       c.actor(t.subjectActorId),
-      c.oneOf(t.command, commands),
+      c.oneOf(t.command, historyCommands),
       c.check("sequence", sql`${t.sequence} >= 1`),
       c.check("check_overrides", sql`jsonb_typeof(${t.checkOverrides}) = 'array'`),
       c.unique(t.caseId, t.sequence),

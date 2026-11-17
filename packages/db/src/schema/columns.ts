@@ -1,3 +1,4 @@
+import { LOWER_UUID } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, customType, timestamp, uuid } from "drizzle-orm/pg-core";
 
@@ -30,9 +31,25 @@ export const versionedHeader = () => ({
  * (wave 5 fix phase; db A-2).
  */
 export function literals(values: readonly string[]): SQL {
+  return sql.raw(quotedList(values));
+}
+
+/**
+ * An id inside a stored key (an inbox group, a list's key, an unsent text's place), by the one UUID
+ * rule the contracts read (`LOWER_UUID`), for a CHECK's regular expression. DDL takes no bind
+ * parameters, so it is written raw; Postgres's regular expressions read the same text as
+ * JavaScript's, and one that could close the quote fails at load.
+ */
+export const keyId: SQL = (() => {
+  if (/['\\]/.test(LOWER_UUID)) throw new Error("The UUID rule cannot be written into a CHECK.");
+  return sql.raw(LOWER_UUID);
+})();
+
+/** `literals` as text, for a policy's condition, which is written as a string (policies.ts). */
+export function quotedList(values: readonly string[]): string {
   const unsafe = values.find((v) => !/^[a-z0-9_.:-]+( [a-z0-9_.:-]+)*$/.test(v));
   if (unsafe !== undefined) throw new Error(`"${unsafe}" is not a value a CHECK list may hold.`);
-  return sql.raw(values.map((v) => `'${v}'`).join(", "));
+  return values.map((v) => `'${v}'`).join(", ");
 }
 
 /**

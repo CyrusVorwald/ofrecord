@@ -1,6 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
+import type { notificationDropReasons } from "@ofrecord/db/schema";
 import {
   accessCode,
   askedBeforeEscalation,
@@ -22,6 +22,7 @@ import {
   inboxNoticeKinds,
 } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
+import type { notificationKinds } from "@ofrecord/schemas/lists";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { z } from "zod";

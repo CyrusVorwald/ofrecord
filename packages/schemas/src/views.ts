@@ -8,7 +8,7 @@ import {
   insightPercentiles,
 } from "./insights.ts";
 import { IDS_MAX } from "./limits.ts";
-import { caseColumns, finishedWindows } from "./lists.ts";
+import { caseColumns, finishedWindows, viewTargets } from "./lists.ts";
 import { conditionsOf } from "./query.ts";
 
 /**
@@ -17,9 +17,6 @@ import { conditionsOf } from "./query.ts";
  * 1's flat filters were moved into the tree before the 2026-10-31 baseline and are read no more.
  */
 export const VIEW_DEFINITION_SCHEMA_VERSION = 2;
-
-/** What a View may target: Cases, or the Records of one Object (`object_id`). */
-export const viewTargets = ["cases", "records"] as const;
 
 /** The Case fields that name a Stage, Requirement, or Milestone of the View's Process. */
 const processFields = ["stage", "open_requirement", "milestone"] as const;

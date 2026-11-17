@@ -1,3 +1,18 @@
+import {
+  assignmentStatuses,
+  delegableKinds,
+  enforcements,
+  evidenceKinds,
+  identificationMethods,
+  noticeChannels,
+  openChannels,
+  outcomeEffects,
+  requirementKinds,
+  requirementOrigins,
+  signInFactors,
+  storedRequirementStatuses,
+  typeSources,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -26,53 +41,6 @@ import { formResponses } from "./forms.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
-/** The kinds a delegation may name (2): an acknowledgement is personal and never delegated. */
-export const delegableKinds = ["review", "approval", "submission"] as const;
-export const enforcements = ["mandatory", "standard", "strict"] as const;
-export const requirementStatuses = [
-  "not_applicable",
-  "open",
-  "satisfied",
-  "waived",
-  "vetoed",
-  "withdrawn",
-] as const;
-export const requirementOrigins = ["definition", "added", "condition"] as const;
-export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
-export const outcomeEffects = [
-  "satisfies",
-  "returns",
-  "rejects",
-  "vetoes",
-  "satisfies_with_condition",
-] as const;
-export const evidenceKinds = ["document", "form_response"] as const;
-/** Where an uploaded file's document type came from (wave 7), as `packages/schemas` lists them. */
-export const typeSources = ["only_type", "file_name", "check", "person"] as const;
-/** The lists equal `@ofrecord/schemas`' (docs/data-model.md, History and Decisions). */
-export const identificationMethods = [
-  "signed_in",
-  "email_link",
-  "email_link_signed_in",
-  "participant_link",
-  "participant_link_code",
-  "chat_connected",
-  "chat_same_tenant",
-  "api_token",
-  "check",
-  "system",
-  /** A Decision an Agent OfRecord runs records as its own Actor (ADR 0017, section 7). */
-  "agent",
-  /** A Decision an App records through its Installation's credential (ADR 0014, section 1). */
-  "app",
-] as const;
-
-/** What a sign-in's methods and class make of it (docs/security.md, Identification at decision). */
-export const signInFactors = ["multi", "single"] as const;
-export const openChannels = ["web", "email", "teams", "slack"] as const;
-export const noticeChannels = ["email", "teams", "slack"] as const;
-
 export const caseRequirements = pgTable(
   "case_requirements",
   {
@@ -84,7 +52,7 @@ export const caseRequirements = pgTable(
     requirementId: text("requirement_id").notNull(),
     kind: text("kind", { enum: requirementKinds }).notNull(),
     enforcement: text("enforcement", { enum: enforcements }).notNull(),
-    status: text("status", { enum: requirementStatuses }).notNull(),
+    status: text("status", { enum: storedRequirementStatuses }).notNull(),
     /**
      * The evaluation reads this Requirement as awaiting reconfirmation, which `status` stores as
      * satisfied: still to be worked, so a passed deadline makes the Case overdue.
@@ -128,7 +96,7 @@ export const caseRequirements = pgTable(
       c.ref(t.closedByHistoryId, (): Scoped => caseHistory),
       c.oneOf(t.kind, requirementKinds),
       c.oneOf(t.enforcement, enforcements),
-      c.oneOf(t.status, requirementStatuses),
+      c.oneOf(t.status, storedRequirementStatuses),
       c.oneOf(t.origin, requirementOrigins),
       c.unique(t.caseId, t.requirementId),
       // Why no one is able to act is kept exactly while no one is (db K-2).

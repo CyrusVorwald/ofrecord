@@ -16,12 +16,13 @@ import {
   checkRunAttachments,
   checkRunMoments,
   checkRunResults,
+  checkSettings,
   checkUnavailableReasons,
   INTAKE_FILES_MAX,
   typeSources,
 } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
-import { Check, CheckInput, checkSettings, compareOps } from "../process-definition.ts";
+import { Check, CheckInput, compareOps } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnAskAbout } from "../return-asks.ts";
 

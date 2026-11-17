@@ -10,7 +10,7 @@ import {
   slug,
   written,
 } from "../inputs.ts";
-import { uploadPurposes } from "../lists.ts";
+import { renditionKinds, uploadPurposes, versionStatuses } from "../lists.ts";
 import { page, pageInput, providerPageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -40,9 +40,6 @@ export const DocumentRow = z
     created_by_actor_id: z.string(),
   })
   .meta({ id: "DocumentRow" });
-
-/** How far a Version has moved through processing (docs/documents.md, Processing). */
-export const versionStatuses = ["received", "processed", "ready", "failed"] as const;
 
 export const DocumentVersionRow = z
   .object({
@@ -89,19 +86,6 @@ const UploadReserved = z.object({
     expires_at: answeredInstant,
   }),
 });
-
-/**
- * The derived forms of a Version (docs/documents.md, Renditions), as the renditions table's own list
- * names them (packages/db); a service test holds the two lists equal.
- */
-export const renditionKinds = [
-  "text",
-  "pdf",
-  "thumbnail",
-  "accessible",
-  "embedding",
-  "summary",
-] as const;
 
 export const RenditionInfo = z
   .object({

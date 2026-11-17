@@ -7,26 +7,11 @@ import {
   LIST_EXPORT_SYNC_ROWS,
   LIST_EXPORTS_PER_MINUTE,
 } from "../limits.ts";
+import { exportKinds, exportStatuses } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { listCases } from "./cases.ts";
 import { listRecords } from "./data.ts";
-
-/**
- * What an export holds: the whole organization, the audit log as filtered, or a case list or a
- * records list too long to answer at once (wave 7, RL-1), built in the background as its requester.
- */
-export const exportKinds = ["organization", "audit_log", "case_list", "record_list"] as const;
-/** The kinds a person exports from a list they read, which they read and download themselves. */
-export const listExportKinds = ["case_list", "record_list"] as const;
-export type ExportKind = (typeof exportKinds)[number];
-
-/**
- * Where an export stands: asked for, its audit packages being generated, ready to download until it
- * expires, failed with the reason, or expired, when its file is gone.
- */
-export const exportStatuses = ["queued", "building", "ready", "failed", "expired"] as const;
-export type ExportStatus = (typeof exportStatuses)[number];
 
 /** How long a ready export can be downloaded, as GitHub keeps an export's link for seven days. */
 export const EXPORT_DAYS = 7;

@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical, replaySentence, rowNoun, SOMEONE } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { measures, NO_SLICE, segmentOf, sliceOf } from "@ofrecord/schemas/insights";
+import type { queryRunReasons } from "@ofrecord/schemas/lists";
 import { allOf, shortcutConditions } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -29,7 +30,7 @@ import { requirementListOperations } from "./requirements.ts";
  */
 
 type QueryRunOutput = z.output<typeof contracts.QueryRun>;
-type Why = (typeof contracts.queryRunReasons)[number];
+type Why = (typeof queryRunReasons)[number];
 
 /** What allowed the read: the permissions in force in the Project, and whether every Case or one's own. */
 const basisOf = (ctx: OperationContext, projectId: string) => ({

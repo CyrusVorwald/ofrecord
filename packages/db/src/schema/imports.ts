@@ -1,3 +1,4 @@
+import { importOnMatch, importStatuses } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
@@ -6,10 +7,6 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 
 /** What an import fills (wave 7, OR-7): an Object's Records now; Cases when `import-tracker` comes. */
 export const importTargets = ["records"] as const;
-/** Mapped and planned; applied, and open to an Undo until `undo_until`; or undone within it. */
-export const importStatuses = ["draft", "applied", "undone"] as const;
-/** What a row whose name matches a record already there does (records-lists RL-5c). */
-export const importOnMatch = ["skip", "update", "create"] as const;
 
 /**
  * One import of a spreadsheet (wave 7, OR-7; docs/data-model.md, Imports): the file's columns and

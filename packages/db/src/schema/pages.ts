@@ -1,3 +1,4 @@
+import { pageKinds, referenceSourceKinds, referenceTargetKinds } from "@ofrecord/schemas/page-text";
 import { sql } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
@@ -15,29 +16,6 @@ import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** The lists equal `@ofrecord/schemas`' (page.ts); DECISIONS.md, Values the ADRs rely on, ADR 0016. */
-export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
-export const referenceSourceKinds = [
-  "page_revision",
-  "comment_version",
-  "case_history",
-  "draft",
-] as const;
-export const referenceTargetKinds = [
-  "policy_version",
-  "document_version",
-  "decision",
-  "case_requirement",
-  "transcript_segment",
-  "page_block",
-  "record",
-  "case",
-  "evidence",
-  "comment",
-  "case_history",
-  "context_item",
-] as const;
 
 /**
  * A page of working text on a Case (ADR 0016, section 4; docs/data-model.md, The workspace and

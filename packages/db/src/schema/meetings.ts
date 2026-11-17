@@ -1,3 +1,11 @@
+import {
+  attendeeKinds,
+  captureStates,
+  consentEventKinds,
+  meetingSources,
+  platformStates,
+  speakerSources,
+} from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
@@ -11,32 +19,6 @@ import {
   updatedAt,
 } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
-
-/** The lists equal `@ofrecord/schemas`' (meetings.ts). */
-export const meetingSources = ["ofrecord", "teams", "upload"] as const;
-export const platformStates = [
-  "waiting",
-  "fetched",
-  "blocked_by_policy",
-  "not_transcribed",
-] as const;
-export const captureStates = ["scheduled", "starting", "capturing", "paused", "ended"] as const;
-export const attendeeKinds = ["member", "external_participant", "outside"] as const;
-export const consentEventKinds = [
-  "notice_sent",
-  "gate_answered",
-  "notice_spoken",
-  "notice_repeated",
-  "acknowledged",
-  "notified_by_announcement",
-  "paused",
-  "resumed",
-  "stopped",
-  "objected",
-  "speaker_excluded",
-  "redacted",
-] as const;
-export const speakerSources = ["channel", "platform", "confirmed"] as const;
 
 /**
  * A meeting about a Case (ADR 0018, section 1; docs/data-model.md, The workspace and meetings):
@@ -241,8 +223,7 @@ export const transcriptSegments = pgTable(
   },
 );
 
-/** The calendars a person may connect, and the platforms a transcript is fetched from (slice C). */
-export const calendarProviders = ["microsoft", "google"] as const;
+/** The platforms a transcript is fetched from (slice C). */
 export const meetingPlatforms = ["teams"] as const;
 
 /**

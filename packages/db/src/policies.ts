@@ -1,6 +1,8 @@
+import { listExportKinds } from "@ofrecord/schemas/lists";
 import { is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { type TableGrant, type TableName, tableGrants, tableNames } from "./grants.ts";
+import { quotedList } from "./schema/columns.ts";
 import * as schema from "./schema/index.ts";
 import { type Session, settingNames } from "./session.ts";
 
@@ -50,7 +52,7 @@ export const fileReferences: readonly TableName[] = [
 ];
 
 /** An export of a case list or a records list, which its requester asks for (wave 7). */
-const LIST_EXPORT = "kind IN ('case_list', 'record_list')";
+const LIST_EXPORT = `kind IN (${quotedList(listExportKinds)})`;
 
 /**
  * A reference that shows its File to fewer than those who read its row: an export's file to its
