@@ -260,25 +260,6 @@ export const isSelected = (row: Selectable, search: WorkSearch) =>
   row.case_id === search.case && row.requirement_id === search.requirement;
 
 /**
- * The row to go to once the row `id` is done with: of the rows in `before`, the order shown while it
- * was there, the first after it that is still in `now`, else the nearest before it; none when no
- * other row is left. A row `before` does not hold falls to the first in `now` but itself.
- */
-export function nextAfter<T extends { id: string }>(
-  before: T[],
-  id: string,
-  now: T[] = before,
-): T | undefined {
-  const present = new Map(now.map((row) => [row.id, row]));
-  present.delete(id);
-  const at = before.findIndex((row) => row.id === id);
-  if (at === -1) return present.values().next().value;
-  const here = (row: T) => present.has(row.id);
-  const found = before.slice(at + 1).find(here) ?? before.slice(0, at).findLast(here);
-  return found && present.get(found.id);
-}
-
-/**
  * The rows listed now with `held`, the row the reader is reading, kept where it was in `before`
  * after the last row before it that is still listed, once another's hand took it from the list: the
  * cursor and the pane stay on it until the reader moves on, as Linear's inbox holds the issue being

@@ -12,7 +12,6 @@ import {
   filtered,
   heldInPlace,
   isSelected,
-  nextAfter,
   noFilters,
   patched,
   selectionOf,
@@ -80,26 +79,6 @@ describe("My work's search", () => {
     expect(isSelected(row, selectionOf(row))).toBe(true);
     expect(isSelected(row, { case: "c1", requirement: "budget" })).toBe(false);
     expect(isSelected(row, {})).toBe(false);
-  });
-});
-
-describe("the row after one done with", () => {
-  it("is the next row shown, else the one before, else none", () => {
-    expect(nextAfter(rows, "b")?.id).toBe("c");
-    expect(nextAfter(rows, "d")?.id).toBe("c");
-    expect(nextAfter([{ id: "a" }], "a")).toBeUndefined();
-  });
-
-  it("skips rows gone since, and gives the row as it now is", () => {
-    const now = [{ id: "a" }, { id: "d", fresh: true }];
-    expect(nextAfter(rows, "b", now)).toEqual({ id: "d", fresh: true });
-    expect(nextAfter(rows, "d", [{ id: "a" }])?.id).toBe("a");
-    expect(nextAfter(rows, "b", [{ id: "b" }])).toBeUndefined();
-  });
-
-  it("falls to the first row left when the row was never shown", () => {
-    expect(nextAfter(rows, "x")?.id).toBe("a");
-    expect(nextAfter([], "x", [{ id: "x" }, { id: "y" }])?.id).toBe("y");
   });
 });
 

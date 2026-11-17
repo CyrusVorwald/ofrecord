@@ -16,6 +16,7 @@ import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/spl
 import { useWide } from "@/hooks/use-wide";
 import { useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
+import { nextRow } from "@/lib/next-row";
 import { projectKeys } from "@/lib/project-key";
 import { projectList } from "@/lib/tables";
 import {
@@ -23,7 +24,6 @@ import {
   filtered,
   heldInPlace,
   isSelected,
-  nextAfter,
   noFilters,
   patched,
   selectionOf,
@@ -100,7 +100,7 @@ export function WorkView({
   const { selected, chosen, before } = useChoice(shown, !!search.case, (row) =>
     isSelected(row, search),
   );
-  const following = nextAfter(before, chosen?.id ?? "", shown);
+  const following = nextRow(before, new Set([chosen?.id ?? ""]), shown);
   const { held, listed } = useHeld(shown, chosen, selected, before);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   // The row an Enter or D opened, and whether D asked for its decision.
