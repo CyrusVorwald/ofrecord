@@ -311,6 +311,8 @@ function EventRow({
       >
         {[
           ["When", formatInstant(event.occurred_at)],
+          // The whole name, for a reader with no title to hover.
+          ["How", how],
           ["Kind", event.kind],
           ...(event.subject_kind
             ? [["On", `${event.subject_kind} ${event.subject_id ?? ""}`]]
@@ -321,7 +323,7 @@ function EventRow({
           <div key={term} className="flex gap-4">
             <dt className="w-12 shrink-0 text-muted-foreground">{term}</dt>
             <dd
-              className={`min-w-0 break-all ${term === "When" ? "" : "font-mono whitespace-pre-wrap"}`}
+              className={`min-w-0 break-all ${term === "When" || term === "How" ? "" : "font-mono whitespace-pre-wrap"}`}
             >
               {value}
             </dd>

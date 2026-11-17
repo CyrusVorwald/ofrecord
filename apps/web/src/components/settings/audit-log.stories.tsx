@@ -342,6 +342,34 @@ export const HowOnAPhone: Story = {
   },
 };
 
+/**
+ * How in the opened row's details, plain text after When, so a reader on a touch screen, who has no
+ * title to hover, reads the whole name.
+ */
+export const HowInDetails: Story = {
+  name: "How in details",
+  parameters: { queries: withLongWho },
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    served = longRows();
+  },
+  play: async ({ canvas, userEvent }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const howIn = async (text: string) => {
+      const row = list.getByText(text).closest("[aria-expanded]") as HTMLElement;
+      await userEvent.click(row);
+      await waitFor(() => expect(row).toHaveAttribute("aria-expanded", "true"));
+      const term = within(row.closest("li") as HTMLElement).getByText("How", { selector: "dt" });
+      return term.nextElementSibling as HTMLElement;
+    };
+    const long = await howIn("Sentinel act long.");
+    await expect(long).toHaveTextContent(longNamed.name);
+    await expect(long).toBeVisible();
+    await expect(long).not.toHaveClass("font-mono");
+    await expect(await howIn("Sentinel act by web.")).toHaveTextContent("Web");
+  },
+};
+
 /** Enter opens a row's every field: its kind, what it is about, its id, and its detail. */
 export const Opened: Story = {
   play: async ({ canvas, userEvent }) => {
