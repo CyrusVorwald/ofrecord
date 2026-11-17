@@ -291,7 +291,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - *Evidence:*
   - Slack syncs a composer's draft after 1000 ms;
   - Linear batches saves, four for about 140 characters.
-- *Behind:* a page's save turned back after the page closed is kept in the tab's memory only, so a reload before the page is opened again loses it with no question (`use-page-writing.ts`, `keptAfterClose`); keeping the outbox across reloads closes it ([Pages](client/pages.md)).
+- *Behind:* a page's save turned back, or refused while someone else wrote, after the page closed is kept in the tab's memory only, so a reload before the page is opened again loses it with no question (`use-page-writing.ts`, `keptAfterClose`); keeping the outbox across reloads closes it ([Pages](client/pages.md)).
 - *Check:* e2e (type, reload, see the text). *Enforced by:* test.
 
 **IN-3. A draft never reports a false conflict.**
@@ -361,8 +361,8 @@ The class decides the feedback. The repo's lint already requires every write to 
 - The result shown is the server's.
 - **A decision has no Undo.** Reversing one is a reopen and a new decision.
 - **Another command may offer Undo only as the opposite command**, sent afresh, judged by the engine as any command is, and recorded as its own entry: Assign to me and its Unassign, a reassignment and its reverse (client-architecture.md, Toasts and undo). It shows "Sending" like the first. An act with an outside effect that has already left (an email sent, an export downloaded) offers no Undo.
-- The same applies to settings that change who may act or what the record keeps: a role, a grant, a permission, retention, a legal hold, the working calendar. They are never painted before the server confirms them: the control says "Saving…" until it answers, and the change may be undone by the opposite write. Decided by the owner on 22 October, narrowing "administration" in client-architecture.md, Write paths, and principle 4's soft-write line.
-- A select shows the choice being saved, taking no other while "Saving…" shows, and goes back to the stored one if the server refuses (owner, 1 November). It stays focusable (`aria-disabled`), since a select disabled under focus drops it to the body.
+- The same applies to settings that change who may act or what the record keeps: a role, a grant, a permission, retention, a legal hold, the working calendar. A grant, retention and a legal hold are never painted before the server confirms them: the control says "Saving…" until it answers, and the change may be undone by the opposite write. The permission modes' selects, a role's export box, and the working calendar's time zone, holidays and working days show the pick from the write's own input, greyed, with "Saving…" (below). Decided by the owner on 22 October, narrowing "administration" in client-architecture.md, Write paths, and principle 4's soft-write line.
+- A setting's control (a select, a box) shows the choice being saved, greyed, taking no other while "Saving…" shows, its list not opening by a key, a tap or a click, and goes back to the stored one if the server refuses (owner, 1 November; widened 15 November, quality web-20). It stays focusable (`aria-disabled`), since a control disabled under focus drops it to the body.
 - *Evidence:*
   - Slack never applies approvals from another system optimistically: the pressed button shows busy, then becomes a disabled button that states the outcome;
   - DocuSign dims the page with a spinner until the server confirms;
