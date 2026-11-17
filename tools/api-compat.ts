@@ -15,10 +15,12 @@
  * `node tools/api-compat.ts --update <version> "<reason>"` writes that API version's snapshot from
  * the current document, with the reason, and prints what it absorbs. It refuses while the document
  * breaks the snapshot, unless `--allow-breaking "<reason>"` says why that break may be absorbed,
- * which only an API version not yet released may take; the reason is kept in the snapshot. Until
+ * which only an API version not yet released may take; the reason is kept in the snapshot, and each
+ * rewrite is appended to the snapshot's `history` with the commit on main it was made from. Until
  * the public API ships there is one API version, and a contract change rewrites its snapshot this
  * way; once released, a snapshot is that API version's contract and is never rewritten.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,13 +31,14 @@ import {
   withLaterFieldsOmitted,
   withOpenEnumsWidened,
 } from "./lib/openapi-diff.ts";
+import { rewritten } from "./lib/snapshot-history.ts";
 
 const CURRENT = "apps/api/openapi.json";
 const SNAPSHOTS = "apps/api/openapi";
 const snapshotFile = (version: string) => `${SNAPSHOTS}/${version}.json`;
 
 interface Document {
-  info?: { "x-ofrecord-api-versions"?: { version: string }[] };
+  info?: { "x-ofrecord-api-versions"?: { version: string }[]; "x-ofrecord-snapshot"?: unknown };
 }
 const read = (file: string): Document => JSON.parse(readFileSync(file, "utf8")) as Document;
 
@@ -79,6 +82,22 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
   }
 }
 
+/**
+ * The commit on main a rewrite was made from, `git merge-base HEAD origin/main`: main is merged by
+ * rebase, which gives a branch's own commits new ids, but main only grows, so this one resolves for
+ * good. Without an `origin/main`, `HEAD`, with a warning.
+ */
+function writtenOn(): string {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  try {
+    return git("rev-parse", "--short=9", git("merge-base", "HEAD", "origin/main"));
+  } catch {
+    console.warn("api-compat: no origin/main to name the rewrite's base; naming HEAD.");
+    return git("rev-parse", "--short=9", "HEAD");
+  }
+}
+
 /** Writes the snapshot of `version` from the current document, if no break stands unexplained. */
 async function update(version: string | undefined, reason: string | undefined) {
   if (!version || !reason || !served.includes(version)) {
@@ -99,17 +118,21 @@ async function update(version: string | undefined, reason: string | undefined) {
     process.exit(1);
   }
   for (const c of changes) console.log(`absorbs ${say(version, c)}`);
+  // The rewrite is appended to the snapshot's history, so an earlier one's reason and absorbed
+  // breaks stay beside it (tools/lib/snapshot-history.ts).
+  const previous = existsSync(file) ? read(file).info?.["x-ofrecord-snapshot"] : undefined;
   const snapshot = {
     ...current,
     info: {
       ...current.info,
-      "x-ofrecord-snapshot": {
+      "x-ofrecord-snapshot": rewritten(previous, {
         reason,
         date: new Date().toISOString().slice(0, 10),
         ...(breaking.length > 0
           ? { allowed_breaking: { reason: allowing, changes: breaking.map((c) => c.id) } }
           : {}),
-      },
+        commit: writtenOn(),
+      }),
     },
   };
   writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
