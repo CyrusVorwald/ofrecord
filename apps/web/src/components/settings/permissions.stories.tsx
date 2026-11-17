@@ -338,6 +338,39 @@ export const ModeWhileSaving: Story = {
     await expect(select).toHaveAttribute("aria-disabled", "true");
     await expect(within(row).getByText("Saving…")).toBeVisible();
     await expect(select).toHaveFocus();
+    // No press reaches it while it is saved, so its list cannot open on a tap either (iOS Safari
+    // opens the picker on the tap, after mousedown): user-event refuses the click.
+    await expect(getComputedStyle(select).pointerEvents).toBe("none");
+    await expect(userEvent.click(select)).rejects.toThrow(/pointer-events/);
+    const box = select.getBoundingClientRect();
+    await expect(
+      document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+    ).not.toBe(select);
+    // A press beside it, on its field, leaves focus on it: the press's default, which would move
+    // focus, is prevented.
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    (select.closest('[data-slot="field"]') as HTMLElement).dispatchEvent(press);
+    await expect(press.defaultPrevented).toBe(true);
+    await expect(select).toHaveFocus();
+    // A key that would change it is held back; Escape and Tab pass, so focus can leave and come back.
+    const key = (name: string) => {
+      const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+      select.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await expect(key("ArrowDown")).toBe(true);
+    await expect(key("Escape")).toBe(false);
+    await expect(key("Tab")).toBe(false);
+    await userEvent.tab();
+    await expect(select).not.toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await expect(select).toHaveFocus();
+    await expect(select).toHaveValue("read_only");
+    // Dimmed once, by its own wrapper: nothing up to the row dims it again.
+    const wrapper = select.parentElement as HTMLElement;
+    await expect(getComputedStyle(wrapper).opacity).toBe("0.5");
+    for (let at = wrapper.parentElement; at && at !== row; at = at.parentElement)
+      await expect(getComputedStyle(at).opacity).toBe("1");
     // Another pick while it is saved changes nothing.
     await userEvent.selectOptions(select, "draft_all");
     await expect(sent).toHaveLength(1);

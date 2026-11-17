@@ -132,7 +132,9 @@ export function Select({
   hideLabel,
   problem,
   description,
+  pending,
   onChange,
+  onKeyDown,
   className,
   ...select
 }: {
@@ -142,10 +144,21 @@ export function Select({
   problem?: string | undefined;
   /** What the choice means, or why it is fixed, under it (wave 7, SA-4). */
   description?: ReactNode;
+  /**
+   * Its choice is being saved (D-2): it shows the choice from the write's own input, greyed, takes
+   * no other pick by a key, a tap or a click, and keeps focus, where a select natively disabled
+   * under focus would drop it to the page's body (KB-4).
+   */
+  pending?: boolean | undefined;
   onChange?: (value: string) => void;
 } & Omit<ComponentProps<typeof NativeSelect>, "onChange">) {
   return (
-    <Field data-invalid={problem ? true : undefined} className={className}>
+    <Field
+      data-invalid={problem ? true : undefined}
+      className={className}
+      // A press beside the select while it is saved leaves focus on it.
+      onMouseDown={pending ? (event) => event.preventDefault() : undefined}
+    >
       {/* Its id names a group the select stands for, such as the process editor's Reminders. */}
       <FieldLabel id={`${id}-label`} htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
         {label}
@@ -153,11 +166,29 @@ export function Select({
       <NativeSelect
         {...select}
         id={id}
-        onChange={onChange && ((event) => onChange(event.target.value))}
+        aria-disabled={pending || select["aria-disabled"]}
+        aria-busy={pending || undefined}
+        onKeyDown={
+          pending
+            ? (event) => {
+                // Tab moves on, and Escape stays a dialog's to close it.
+                if (event.key !== "Tab" && event.key !== "Escape") event.preventDefault();
+                onKeyDown?.(event);
+              }
+            : onKeyDown
+        }
+        onChange={
+          onChange &&
+          ((event) => {
+            if (!pending) onChange(event.target.value);
+          })
+        }
         aria-invalid={problem ? true : undefined}
         aria-describedby={describedBy(id, description, problem)}
         data-touch
-        className="w-full text-foreground"
+        // No press reaches it while saved: iOS Safari opens the picker on the tap, after mousedown,
+        // so preventing mousedown alone would not keep its list shut.
+        className={cn("w-full text-foreground", pending && "opacity-50 *:pointer-events-none")}
       />
       {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
       <FieldProblem id={id} problem={problem} />

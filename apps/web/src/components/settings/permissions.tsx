@@ -9,7 +9,6 @@ import {
   ComboboxList,
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
@@ -301,8 +300,8 @@ const SAVING = "Saving…";
 
 /**
  * A mode's select at a row's end, its refusal under it. While its write is sent it shows the mode
- * picked, the control's own pending state FB-2 allows, and takes no other pick; a refusal ends the
- * write, so the stored mode shows again (owner, 1 November).
+ * picked, the control's own pending state FB-2 allows, and takes no other pick (`Select`'s
+ * `pending`); a refusal ends the write, so the stored mode shows again (owner, 1 November).
  */
 function ModeSelect({
   id,
@@ -327,28 +326,16 @@ function ModeSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className={cn("flex w-full flex-col gap-1 md:w-64", pending && "opacity-50")}>
+    <div className="flex w-full flex-col gap-1 md:w-64">
       <Select
         id={id}
         label={label}
         hideLabel
         value={value}
-        // Taking no pick while saved, but kept focusable: a select disabled under focus drops it to
-        // the page's body (KB-4), as the working days' boxes keep it.
-        aria-disabled={pending || undefined}
-        aria-busy={pending || undefined}
+        pending={pending}
         disabled={describedBy !== undefined}
         aria-describedby={describedBy}
-        // While saved its list does not open, by pointer or key, so no pick snaps back unsaid.
-        onMouseDown={(event) => {
-          if (pending) event.preventDefault();
-        }}
-        onKeyDown={(event) => {
-          if (pending && event.key !== "Tab") event.preventDefault();
-        }}
-        onChange={(picked) => {
-          if (!pending) onChange(picked);
-        }}
+        onChange={onChange}
       >
         {unset !== undefined && (
           <option value="" disabled>
