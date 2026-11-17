@@ -508,7 +508,11 @@ export const CalendarTwoChangesInARow: Story = {
         "true",
       ),
     );
-    await expect(section.getByRole("combobox", { name: "Holidays" })).toBeDisabled();
+    // Greyed and taking no pick, but keeping focus, never natively disabled (D-2, KB-4).
+    await expect(section.getByRole("combobox", { name: "Holidays" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     calendarSends?.release();
     await waitFor(() =>
       expect(section.getByRole("checkbox", { name: "Thursday" })).not.toHaveAttribute(
@@ -532,6 +536,82 @@ export const CalendarTwoChangesInARow: Story = {
     await waitFor(() =>
       expect(calendarSends?.bodies.at(-1)).toEqual({ calendar: { working_days: [1, 2, 3, 4, 5] } }),
     );
+  },
+};
+
+/** Each calendar save held until the story releases it, one release per save, and how many came. */
+let releaseSave: () => void = () => undefined;
+let saves = 0;
+/**
+ * A working day pressed shows the change being saved at once, greyed, with "Saving…" in the held
+ * line under the controls, every part waiting with focus kept and Holidays greyed, not disabled
+ * (D-2); after a Move them, a later save says "Saving…" there too, never the moved count.
+ */
+export const CalendarShowsWhatSaves: Story = {
+  beforeEach: () => {
+    moved = false;
+    saves = 0;
+    releaseSave = () => undefined;
+    let current = { ...newYork };
+    return mockApi([
+      [
+        /PATCH \/api\/v1\/organization\/settings$/,
+        async (_request, body) => {
+          saves += 1;
+          await new Promise<void>((done) => {
+            releaseSave = done;
+          });
+          current = { ...current, ...(body.calendar as Partial<typeof current>) };
+          return json(200, { ...unset, calendar: current });
+        },
+      ],
+      [/GET \/api\/v1\/organization\/settings$/, () => json(200, { ...unset, calendar: current })],
+      [
+        /POST \/api\/v1\/organization\/recompute-deadlines$/,
+        (_request, body) => {
+          if (!body.dry_run) moved = true;
+          return json(200, body.dry_run && moved ? { cases: 0, moved: 0 } : { cases: 1, moved: 2 });
+        },
+      ],
+    ]);
+  },
+  parameters: { queries: queries({ ...unset, calendar: newYork }) },
+  play: async ({ canvas, userEvent }) => {
+    const section = calendar(canvas);
+    const friday = section.getByRole("checkbox", { name: "Friday" });
+    await userEvent.click(friday);
+    await waitFor(() => expect(friday).not.toBeChecked());
+    await expect(friday).toHaveFocus();
+    for (const day of ["Monday", "Thursday", "Friday", "Saturday"])
+      await expect(section.getByRole("checkbox", { name: day })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    await expect(section.getByText("Saving…")).toBeVisible();
+    const holidays = section.getByRole("combobox", { name: "Holidays" });
+    await expect(holidays).toHaveAttribute("aria-disabled", "true");
+    await expect(holidays).not.toBeDisabled();
+    await expect(getComputedStyle(holidays.parentElement as HTMLElement).opacity).toBe("0.5");
+    await waitFor(() => expect(saves).toBe(1));
+    releaseSave();
+    await expect(
+      await section.findByText("2 open deadlines in 1 case still count on the earlier calendar."),
+    ).toBeVisible();
+    await expect(section.queryByText("Saving…")).toBeNull();
+    await expect(friday).not.toBeChecked();
+    await userEvent.click(section.getByRole("button", { name: "Move them" }));
+    const question = await layerShown("alertdialog");
+    await userEvent.click(question.getByRole("button", { name: "Move 2 deadlines" }));
+    await expect(await section.findByText("Moved 2 open deadlines in 1 case.")).toBeVisible();
+    const saturday = section.getByRole("checkbox", { name: "Saturday" });
+    await userEvent.click(saturday);
+    await waitFor(() => expect(saturday).toBeChecked());
+    await expect(section.getByText("Saving…")).toBeVisible();
+    await expect(section.queryByText("Moved 2 open deadlines in 1 case.")).toBeNull();
+    await waitFor(() => expect(saves).toBe(2));
+    releaseSave();
+    await waitFor(() => expect(section.queryByText("Saving…")).toBeNull());
+    await expect(saturday).toBeChecked();
   },
 };
 
@@ -566,6 +646,8 @@ export const CalendarRefused: Story = {
       "Choose at least one working day.",
     );
     await expect(section.getByRole("alert")).toHaveTextContent("Choose at least one working day.");
+    // Refused, the stored days show again.
+    await expect(section.getByRole("checkbox", { name: "Monday" })).toBeChecked();
   },
 };
 

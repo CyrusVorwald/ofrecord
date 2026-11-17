@@ -49,8 +49,9 @@ const before = (calendar: WorkingCalendar, part: Part): Part =>
  * organization was made (owner, 22 October): the sentence in force, then, for whoever may change
  * it, each part saved on its own as Linear saves a setting, said in a toast with Undo: the time
  * zone, the working days, the holidays, and the closed days. Each control sends its own part
- * alone, which the server merges, the controls wait while one is saving, and an Undo sends back
- * only the part its change replaced (review S4). A change reaches cases started after it; when
+ * alone, which the server merges, the controls wait while one is saving, the time zone, the
+ * holidays and the working days showing the change being saved, greyed, with "Saving…" under them
+ * (D-2), and an Undo sends back only the part its change replaced (review S4). A change reaches cases started after it; when
  * open deadlines would move, the section says how many with Move them, the one confirmed step
  * (`recompute-deadlines`). Anyone who may not change it reads the sentence alone.
  */
@@ -98,7 +99,15 @@ export function CalendarSection({
     );
   };
   const waiting = offline !== undefined || save.isPending;
-  const days = new Set(calendar.working_days);
+  // While a part saves, its change from the write's own input, greyed with "Saving…" (D-2); the
+  // sentence at the top stays the calendar in force.
+  const part = save.isPending ? save.variables?.input.calendar : undefined;
+  const shown = {
+    time_zone: part?.time_zone ?? calendar.time_zone,
+    holidays: part?.holidays ?? calendar.holidays,
+    working_days: part?.working_days ?? calendar.working_days,
+  };
+  const days = new Set(shown.working_days);
   // Each part's refusal at its controls, focus going to the first on each answer (D-9).
   const { problems, unshown } = useProblems(save.error, [
     ["calendar.time_zone", "calendar-time-zone"],
@@ -115,7 +124,7 @@ export function CalendarSection({
             <TimeZonePicker
               id="calendar-time-zone"
               label="Time zone"
-              value={calendar.time_zone}
+              value={shown.time_zone}
               problem={problems["calendar.time_zone"]}
               disabled={waiting}
               onChange={(time_zone) => set({ time_zone })}
@@ -123,8 +132,9 @@ export function CalendarSection({
             <Select
               id="calendar-holidays"
               label="Holidays"
-              value={calendar.holidays}
-              disabled={waiting}
+              value={shown.holidays}
+              pending={save.isPending}
+              disabled={offline !== undefined}
               onChange={(holidays) => set({ holidays: holidays as WorkingCalendar["holidays"] })}
             >
               {selectOptions(holidayOptions)}
@@ -163,6 +173,7 @@ export function CalendarSection({
           />
           {unshown && <ErrorMessage error={unshown} />}
           <DeadlinesLine
+            saving={save.isPending}
             plan={preview.data}
             pending={preview.isPending}
             error={preview.error}
@@ -253,11 +264,14 @@ function ClosedDays({
  * move, as Linear's settings say nothing after a save that changes nothing else (review M4).
  */
 export function DeadlinesLine({
+  saving = false,
   plan,
   pending,
   error,
   onDone,
 }: {
+  /** A part of the calendar is being saved: "Saving…" before anything else the line holds. */
+  saving?: boolean;
   plan: { cases: number; moved: number } | undefined;
   pending: boolean;
   error: Error | null;
@@ -270,6 +284,8 @@ export function DeadlinesLine({
   const [asking, setAsking] = useState(false);
   const deadlines = (n: number) => counted(n, "open deadline", "open deadlines");
   const line = () => {
+    // Visual: a screen reader hears the control's own busy state.
+    if (saving) return <Sentence className="text-muted-foreground">Saving…</Sentence>;
     const done = recompute.data;
     if (done)
       return (
