@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 /**
  * The modules a browser imports as plain data: each promises to ship no zod, so it imports only
  * other plain modules (a type alone may come from anywhere, since it ships nothing). The comment
- * reader also takes markdown-it, which the web draws Comments with.
+ * reader also takes markdown-it, which the web draws Comments with. packages/db imports four of them
+ * (lists, context, page-text, uuid) for the lists its columns store, so each of those stays plain too.
  */
 const plain: Record<string, readonly string[]> = {
   "channel-words": [],
@@ -59,6 +60,27 @@ describe("the modules a browser reads as plain data", () => {
         !plain[name]?.includes(path ?? ""),
     );
     expect(unplain).toEqual([]);
+  });
+
+  it("holds plain every module packages/db may import, as biome.json allows them", () => {
+    type Override = {
+      includes: string[];
+      linter?: {
+        rules?: {
+          style?: { noRestrictedImports?: { options: { patterns: { group: string[] }[] } } };
+        };
+      };
+    };
+    const { overrides } = JSON.parse(
+      readFileSync(new URL("../../../biome.json", import.meta.url), "utf8"),
+    ) as { overrides: Override[] };
+    const allowed = overrides
+      .filter((o) => o.includes.some((path) => path.startsWith("packages/db/")))
+      .flatMap((o) => o.linter?.rules?.style?.noRestrictedImports?.options.patterns ?? [])
+      .flatMap((p) => p.group)
+      .flatMap((path) => /^!@ofrecord\/schemas\/(.+)$/.exec(path)?.[1] ?? []);
+    expect(allowed.length).toBeGreaterThan(0);
+    expect(allowed.filter((name) => !(name in plain))).toEqual([]);
   });
 
   it("finds a run-time import, and lets a type alone through", () => {
