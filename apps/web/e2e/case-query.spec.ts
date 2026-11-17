@@ -269,13 +269,21 @@ test.describe("filter memory", () => {
       (r) => r.request().method() === "PATCH" && r.url().includes("/view-preferences"),
     );
     await editor.getByRole("button", { name: "Apply" }).click();
-    const chip = page.getByRole("button", { name: /^Started in the last 4 weeks · / });
+    const chipName = /^Started in the last 4 weeks · /;
+    const chip = page.getByRole("button", { name: chipName });
     await expect(chip).toBeVisible();
     expect((await saved).status()).toBe(200);
     // The View's plain address brings the reader's filter back.
     await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
-    await expect(chip).toBeVisible();
     await expect(page).toHaveURL(/filter=/);
+    // Arriving, the row shows from its start, whole chips only: beside this View's actions the
+    // date, after the View's own two chips, waits in "+N", which lists every chip (web-19).
+    const more = page.getByRole("button", { name: /^\d+ more filters?$/ });
+    await more.click();
+    await expect(
+      page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: chipName }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     // Clear filters goes back to the View's own, and the plain address then stays so.
     const forgot = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/view-preferences"),
@@ -283,7 +291,9 @@ test.describe("filter memory", () => {
     // The bar's, beside the chips; the list's own end says the same.
     await page.getByRole("button", { name: "Clear filters" }).first().click();
     expect((await forgot).status()).toBe(200);
+    // Gone, not folded away: the View's own two chips fit with no "+N".
     await expect(chip).toHaveCount(0);
+    await expect(more).toHaveCount(0);
     await expect(page).not.toHaveURL(/filter=/);
     await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
