@@ -60,7 +60,9 @@ const col = {
   when: "md:w-24 md:shrink-0",
   who: "md:w-32 md:shrink-0 md:truncate",
   what: "max-md:order-last max-md:basis-full md:min-w-0 md:flex-1",
-  how: "max-md:ml-auto md:w-20 md:shrink-0 md:truncate md:text-right",
+  // On a phone How takes what is left of the first line beside When and Who, cut short: a zero
+  // basis (`flex-1`) never wraps it to a line of its own, where a capped width would.
+  how: "truncate text-right max-md:min-w-0 max-md:flex-1 md:w-20 md:shrink-0",
   on: "max-md:px-3 max-md:pb-2 md:w-32 md:shrink-0 md:truncate md:pr-3",
 };
 

@@ -275,6 +275,73 @@ export const HowItCame: Story = {
   },
 };
 
+/** A member whose name is long enough to fill most of a phone row's first line beside When. */
+const longWho = { id: "0190a000-0000-7000-8000-0000000000e9", name: "Bartholomew Okonkwo" };
+/** The page's reads with `longWho` in the directory too, so their name resolves. */
+const withLongWho = queries(listedClients).map((query) =>
+  query === directoryQuery
+    ? ([
+        directoryQuery[0],
+        {
+          ...directoryQuery[1],
+          items: [
+            ...directoryQuery[1].items,
+            {
+              id: longWho.id,
+              kind: "member" as const,
+              display_name: longWho.name,
+              disabled_at: null,
+            },
+          ],
+        },
+      ] as const)
+    : query,
+);
+/** The 120-character name's rows: one by Ada, one by `longWho`. */
+const longRows = () => [
+  event(1, { channel: "web", affected_actor_id: null, text: "Sentinel act by web." }),
+  event(2, { channel: longNamed.channel, affected_actor_id: null, text: "Sentinel act long." }),
+  event(3, {
+    channel: longNamed.channel,
+    actor_id: longWho.id,
+    affected_actor_id: null,
+    text: "Sentinel act long, long who.",
+  }),
+];
+
+/**
+ * On a phone How is cut short too, on the row's first line beside When and Who, whatever Who's
+ * length: it takes what is left of the line, the whole name in its title, and the page never
+ * scrolls sideways.
+ */
+export const HowOnAPhone: Story = {
+  name: "How, phone",
+  parameters: { queries: withLongWho },
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    served = longRows();
+  },
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const rowOf = (text: string) => list.getByText(text).closest("[aria-expanded]") as HTMLElement;
+    const web = within(rowOf("Sentinel act by web.")).getByText("Web");
+    await expect(
+      within(rowOf("Sentinel act long, long who.")).getByText(longWho.name),
+    ).toBeVisible();
+    for (const text of ["Sentinel act long.", "Sentinel act long, long who."]) {
+      const row = rowOf(text);
+      const how = within(row).getByText(longNamed.name);
+      const when = row.querySelector("time") as HTMLElement;
+      await expect(how).toHaveAttribute("title", longNamed.name);
+      await expect(how.getBoundingClientRect().height).toBe(web.getBoundingClientRect().height);
+      await expect(
+        Math.abs(how.getBoundingClientRect().top - when.getBoundingClientRect().top),
+      ).toBeLessThanOrEqual(4);
+    }
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
 /** Enter opens a row's every field: its kind, what it is about, its id, and its detail. */
 export const Opened: Story = {
   play: async ({ canvas, userEvent }) => {
