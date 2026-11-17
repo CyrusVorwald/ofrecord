@@ -50,7 +50,7 @@ export function RemindersField({
   const pending = useRef<() => void>(undefined);
   const cancel = () => pending.current?.();
   useEffect(() => () => pending.current?.(), []);
-  const leave = (event: FocusEvent<HTMLDivElement>) => {
+  const leave = (event: FocusEvent<HTMLFieldSetElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     cancel();
     const grid = event.currentTarget;
@@ -106,13 +106,19 @@ export function RemindersField({
         <NativeSelectOption value="none">None</NativeSelectOption>
       </Select>
       {choice === "own" && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: focus leaving or coming back to the four fields, which take it themselves.
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4" onBlur={leave} onFocus={cancel}>
+        // One group, named Reminders by the select's label, so a screen reader entering a field
+        // hears whose it is; its focus leaving or coming back is the four fields'.
+        <fieldset
+          aria-labelledby="process-reminders-label"
+          className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4"
+          onBlur={leave}
+          onFocus={cancel}
+        >
           {count("firstAfterDays", "First after business days", 1)}
           {count("everyDays", "Then every business days", 1)}
           {count("warnBeforeDays", "Warn business days before", 0)}
           {count("max", "At most", 1, `Leave empty for ${deployment}.`)}
-        </div>
+        </fieldset>
       )}
     </div>
   );

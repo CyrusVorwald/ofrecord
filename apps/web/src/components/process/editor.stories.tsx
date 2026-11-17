@@ -244,6 +244,16 @@ export const RemindersFollowUndo: Story = {
   },
 };
 
+/** The four reminder fields are one group, named Reminders after the select that opened them. */
+export const RemindersAreAGroup: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas }) => {
+    await setOwnReminders(canvas);
+    const group = within(canvas.getByRole("group", { name: "Reminders" }));
+    await expect(group.getAllByRole("spinbutton")).toHaveLength(4);
+  },
+};
+
 /**
  * A cap typed as 0 sends none, but the fields stay under "Set for this process" with focus in "At
  * most" while the person types, rather than the select turning to None under them (quality
