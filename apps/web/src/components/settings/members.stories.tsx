@@ -139,6 +139,24 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/**
+ * Focus that arrived and stays: once the menu, sheet or question it came from is gone and a frame
+ * has drawn, the element still has it, so no layer's own return took it after (D-1).
+ */
+const keepsFocus = async (element: () => HTMLElement) => {
+  await waitFor(() => expect(element()).toHaveFocus());
+  await waitFor(() =>
+    // A layer kept mounted once closed is hidden; a toast is not one the press opened.
+    expect(
+      document.querySelector(
+        ':is([role="menu"], [role="alertdialog"], [role="dialog"]):not([hidden], [data-slot="toast"])',
+      ),
+    ).toBeNull(),
+  );
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await expect(element()).toHaveFocus();
+};
+
 const rows = (canvas: HTMLElement) =>
   within(canvas)
     .getAllByRole("listitem")
@@ -722,6 +740,8 @@ let regranted: Record<string, unknown> | undefined;
  * grants the same role in the same place again, with why (admin walkthrough 3.4).
  */
 export const RemoveRoleWithUndo: Story = {
+  // From 768 px, where Add role is quiet until pointed at or focused.
+  globals: { viewport: { value: "wide" } },
   beforeEach: api(
     [
       [
@@ -758,6 +778,13 @@ export const RemoveRoleWithUndo: Story = {
     await expect(
       await body.findByText("Revoked Approver in Purchasing from Rowan Reviewer"),
     ).toBeVisible();
+    // Their only chip gone, focus goes on to Add role in the same row (D-1).
+    await keepsFocus(() =>
+      within(rowOf(id(2))).getByRole("button", { name: "Add a role to Rowan Reviewer" }),
+    );
+    await expect(
+      within(rowOf(id(2))).getByRole("button", { name: "Add a role to Rowan Reviewer" }),
+    ).toBeVisible();
     await userEvent.click(body.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(regranted).toEqual({
@@ -768,7 +795,56 @@ export const RemoveRoleWithUndo: Story = {
       }),
     );
     // Put back, focus is on the chip again (D-1).
-    await waitFor(() => expect(chipOf(id(2), "Approver in Purchasing")).toHaveFocus());
+    await keepsFocus(() => chipOf(id(2), "Approver in Purchasing"));
+  },
+};
+
+/** Rowan's second chip, one the reader may change too. */
+const rowanFacilities = grant(7, id(2), id(203), FACILITIES);
+/** Remove role on a chip hands focus to the next chip in the row (D-1, as a list's rows do). */
+export const RemoveRoleNextChip: Story = {
+  parameters: {
+    queries: [...queries(everyone)].map((q) =>
+      q[0] === grantList.queryKey ? [grantList.queryKey, page([...grants, rowanFacilities])] : q,
+    ),
+  },
+  beforeEach: api(
+    [
+      [
+        /POST \/api\/v1\/role-grants\/[^/]+\/revoke$/,
+        () => json(200, { ...grant(2, id(2), id(202), PROJECT_ID), revoked_at: at }),
+      ],
+    ],
+    { grants: [...grants.filter((g) => g.id !== id(402)), rowanFacilities] },
+  ),
+  play: async ({ userEvent }) => {
+    const menu = await openChip(userEvent, id(2), "Approver in Purchasing");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
+    await keepsFocus(() => chipOf(id(2), "Requester in Facilities"));
+  },
+};
+
+/**
+ * The reader's own administration revoked, from its question: focus goes on to the next chip they
+ * still change, here their Project admin in Purchasing.
+ */
+export const OwnAdministrationRevoked: Story = {
+  beforeEach: api(
+    [
+      [
+        new RegExp(`POST /api/v1/role-grants/${ADMIN_GRANT}/revoke$`),
+        () => json(200, { ...grants[0], revoked_at: at }),
+      ],
+    ],
+    { grants: grants.filter((g) => g.id !== ADMIN_GRANT) },
+  ),
+  play: async ({ userEvent }) => {
+    const menu = await openChip(userEvent, ada.id, "Admin across the organization");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
+    const asked = await question();
+    await userEvent.click(asked.getByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
+    await keepsFocus(() => chipOf(ada.id, "Project admin in Purchasing"));
   },
 };
 
@@ -810,6 +886,8 @@ export const OwnProjectAdministration: Story = {
         /POST \/api\/v1\/role-grants\/[^/]+\/revoke$/,
         () => json(200, { ...ownProjectAdmin, revoked_at: at }),
       ],
+      // Read again after the revoke, the reader manages no place any more.
+      [/GET \/api\/v1\/whoami/, () => json(200, session(people.ada))],
     ],
     { grants: grants.filter((g) => g.id !== ownProjectAdmin.id) },
   ),
@@ -825,6 +903,8 @@ export const OwnProjectAdministration: Story = {
       ),
     ).toBeVisible();
     await expect(body.queryByRole("button", { name: "Undo" })).toBeNull();
+    // No chip and no Add role left for them to change here: focus is on their row.
+    await keepsFocus(() => lineOf(ada.id));
   },
 };
 

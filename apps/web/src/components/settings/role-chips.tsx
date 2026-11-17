@@ -11,6 +11,7 @@ import { ErrorMessage } from "@/components/error-message";
 import type { Output } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
+import { nextRow } from "@/lib/next-row";
 import { type Session, useSession } from "@/lib/session";
 import type { Member, Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -126,6 +127,24 @@ export function RoleChips({
   const removed = member.status === "removed";
   const places = projects.filter((p) => !p.archived_at && administersPlace(session, p.id));
   const addsAnywhere = !removed && (places.length > 0 || administersPlace(session, null));
+  // The chips drawn as controls, in order, which a removed one hands focus on through (D-1).
+  const chips = removed
+    ? []
+    : shown.filter(({ grant }) => administersPlace(session, grant.project_id)).map((s) => s.grant);
+  /**
+   * Where focus goes once the chip of `gone` is: the next chip, else the one before, else Add role,
+   * else the row, read from the page when it is used, never waited for, so a chip gone or drawn as
+   * plain words since is passed over.
+   */
+  const handOff = (gone: string) => {
+    const drawn = chips.filter((g) => document.getElementById(chipId(g.id)));
+    const next = nextRow(chips, new Set([gone]), drawn);
+    return (
+      (next && document.getElementById(chipId(next.id))) ??
+      document.getElementById(addRoleId(member.id)) ??
+      focusRow()
+    );
+  };
   return (
     <ul aria-label="Roles" className="flex min-w-0 flex-wrap items-center gap-1">
       {shown.map(({ grant, role, project }) => (
@@ -144,6 +163,7 @@ export function RoleChips({
               roles={roles}
               held={heldIn(grants, grant.project_id)}
               focusRow={focusRow}
+              handOff={() => handOff(grant.id)}
               focusOn={focusOn}
             />
           )}
@@ -184,6 +204,7 @@ function RoleChip({
   roles,
   held,
   focusRow,
+  handOff,
   focusOn,
 }: {
   member: Member;
@@ -195,6 +216,8 @@ function RoleChip({
   /** The roles the member holds in this place, this one among them. */
   held: string[];
   focusRow: () => HTMLElement | null;
+  /** Where focus goes once this chip is gone: the next chip, else Add role, else the row. */
+  handOff: () => HTMLElement | null;
   /** Focuses a chip by its id once the list draws it. */
   focusOn: (id: string) => void;
 }) {
@@ -308,8 +331,8 @@ function RoleChip({
     revoke.mutateAsync({ role_grant_id: grant.id }).then(
       () => {
         setOpen(false);
-        // Answered, the list is drawn again without the chip: focus goes to the row.
-        focusShown(focusRow());
+        // Answered, the list is drawn again without the chip: focus goes on to the next.
+        focusShown(handOff());
       },
       () => {},
     );
@@ -369,7 +392,7 @@ function RoleChip({
           line={line}
           pending={revokeOwn.isPending}
           error={revokeOwn.error}
-          finalFocus={focusRow}
+          finalFocus={handOff}
           onSubmit={(reason) =>
             revokeOwn.mutateAsync({ role_grant_id: grant.id, ...(reason ? { reason } : {}) }).then(
               () => setConfirming(false),
