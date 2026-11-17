@@ -824,6 +824,13 @@ export const RemoveRoleNextChip: Story = {
   },
 };
 
+/** Remove role on the reader's own administration, which asks first: answers the question. */
+const askRevokeOwnAdmin = async (userEvent: Context["userEvent"]) => {
+  const menu = await openChip(userEvent, ada.id, "Admin across the organization");
+  await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
+  return question();
+};
+
 /**
  * The reader's own administration revoked, from its question: focus goes on to the next chip they
  * still change, here their Project admin in Purchasing.
@@ -839,9 +846,7 @@ export const OwnAdministrationRevoked: Story = {
     { grants: grants.filter((g) => g.id !== ADMIN_GRANT) },
   ),
   play: async ({ userEvent }) => {
-    const menu = await openChip(userEvent, ada.id, "Admin across the organization");
-    await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
-    const asked = await question();
+    const asked = await askRevokeOwnAdmin(userEvent);
     await userEvent.click(asked.getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
     await keepsFocus(() => chipOf(ada.id, "Project admin in Purchasing"));
@@ -857,9 +862,7 @@ export const OwnAdministration: Story = {
     lastAdministrator(new RegExp(`POST /api/v1/role-grants/${ADMIN_GRANT}/revoke$`)),
   ]),
   play: async ({ userEvent }) => {
-    const menu = await openChip(userEvent, ada.id, "Admin across the organization");
-    await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
-    const asked = await question();
+    const asked = await askRevokeOwnAdmin(userEvent);
     await expect(
       asked.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
     ).toBeVisible();
