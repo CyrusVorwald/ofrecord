@@ -44,8 +44,8 @@ type Head = NonNullable<PageDetail["head"]>;
  * Where the reader's edits stand: saved as the head, being saved, waiting for typing to stop or
  * for the connection, held as a suggestion because someone else writes, turned back by a newer
  * head (`replaced`, whose own change is kept to put back with the revision it was written on,
- * `base`), or failed, said with `what` and the server's sentence and reference, while a save goes
- * on being tried.
+ * `base`; `held` when it was turned back because someone else was writing), or failed, said with
+ * `what` and the server's sentence and reference, while a save goes on being tried.
  */
 export type Writing =
   | { state: "saved" }
@@ -53,7 +53,7 @@ export type Writing =
   | { state: "saving" }
   | { state: "suggesting" }
   | { state: "suggested" }
-  | { state: "replaced"; mine: PageDoc; base: string }
+  | { state: "replaced"; mine: PageDoc; base: string; held?: true }
   | { state: "failed"; what: string; error: unknown };
 
 /**
@@ -87,12 +87,17 @@ type PageSlotOptions = SlotOptions<PageDoc, Pinned, PageDetail>;
 const bases = new Map<string, string | null>();
 
 /**
- * Each page's change a save turned back after the page closed, because someone saved first, with
- * the revision it was written on: kept beside its base, so the page opened again in this tab shows
- * the newer text with the notice and Put my change back (IN-2). A reload or a closed tab loses it
- * with no question, since the leave guard counts only the outbox's slots.
+ * Each page's change a save turned back after the page closed, with the revision it was written
+ * on: `replaced` because someone saved first, so the page opened again in this tab shows the newer
+ * text with the notice and Put my change back; `suggestion` because someone else held the writer's
+ * place, so it opens on the reader's change as a suggestion while someone still does, else as Put
+ * my change back (IN-2). Kept beside its base; a reload or a closed tab loses it with no question,
+ * since the leave guard counts only the outbox's slots.
  */
-const keptAfterClose = new Map<string, { mine: PageDoc; base: string }>();
+const keptAfterClose = new Map<
+  string,
+  { mine: PageDoc; base: string; as: "replaced" | "suggestion" }
+>();
 
 /** Forgets every kept change, so no test opens on another's. */
 export function clearKeptAfterClose() {
@@ -102,6 +107,13 @@ export function clearKeptAfterClose() {
 const slotIdOf = (pageId: string) => `page:${pageId}`;
 
 const NOT_SAVED = "The page could not be saved.";
+
+/** A write refused for `code`, a page's refusal. */
+const refusedFor = (error: unknown, code: string) =>
+  error instanceof ApiError && error.refusal?.code === code;
+
+/** A save refused because someone else holds the writer's place. */
+const writerHeld = (error: unknown) => refusedFor(error, "page-writer-held");
 
 /** A save refused because someone saved first: a newer head, or a put-back's block both changed. */
 const savedFirst = (error: unknown) =>
@@ -130,17 +142,36 @@ export function usePageWriting(
   const id = slotIdOf(at.page_id);
   const pageKey = keys.page(at.case_id, at.page_id);
   const shown = useShown();
-  // A page whose text still waits in this tab (typed offline, or a save not yet answered) opens
-  // with it, as a field opens with the unsent words this tab typed.
-  const [opening] = useState<PageDoc | null>(() => {
-    const was = slotIfAny<PageDoc, Pinned, PageDetail>(id);
-    return was && busy(was) ? (newest(was) ?? null) : null;
+  // What this page opened with, read once: the text still waiting in this tab (typed offline, or a
+  // save not yet answered), else a change kept after the page closed, which the mount deletes.
+  const [first] = useState(() => {
+    const slot = slotIfAny<PageDoc, Pinned, PageDetail>(id);
+    const waiting = slot && busy(slot) ? (newest(slot) ?? null) : null;
+    const kept = waiting ? undefined : keptAfterClose.get(id);
+    // A kept suggestion opens as one only while someone else still holds the writer's place; the
+    // server refuses a suggestion once no one does (`page-no-writer`).
+    const suggestion =
+      kept?.as === "suggestion" &&
+      page.writer_actor_id !== null &&
+      page.writer_actor_id !== me &&
+      page.writer_until !== null &&
+      Date.parse(page.writer_until) > Date.now();
+    return { waiting, kept, suggestion };
   });
-  // A change turned back after the page closed opens as the notice, unless newer text waits.
+  // Waiting text opens in the editor, as a field opens with the unsent words this tab typed, and
+  // so does a kept suggestion; a kept change to put back opens beside the head, as its notice.
+  const opening = first.waiting ?? (first.suggestion ? (first.kept?.mine ?? null) : null);
   const [writing, setWriting] = useState<Writing>(() => {
-    if (opening) return { state: "waiting" };
-    const kept = keptAfterClose.get(id);
-    return kept ? { state: "replaced", ...kept } : { state: "saved" };
+    const { waiting, kept, suggestion } = first;
+    if (waiting) return { state: "waiting" };
+    if (!kept) return { state: "saved" };
+    if (suggestion) return { state: "suggesting" };
+    return {
+      state: "replaced",
+      mine: kept.mine,
+      base: kept.base,
+      ...(kept.as === "suggestion" && { held: true as const }),
+    };
   });
   const now = useRef(writing);
   const firstHead = useRef(page.head?.id ?? null);
@@ -148,7 +179,9 @@ export function usePageWriting(
   const taken = useRef(false);
   // A change held as a suggestion is the reader's to send or discard: no save is tried for it, so
   // the blur a click on Suggest change makes cannot take the button away under the click.
-  const suggesting = useRef(false);
+  const suggesting = useRef(first.suggestion);
+  // A kept suggestion goes on the revision it was written on, so it reverts no one's blocks.
+  const suggestBase = useRef(first.suggestion ? first.kept?.base : undefined);
   const take = useWrite("take-page-writer", { invalidates: [] });
   const suggestWrite = useWrite("suggest-page-edit", { invalidates: [] });
   const restoreWrite = useWrite("restore-page-revision", { invalidates: [] });
@@ -236,24 +269,32 @@ export function usePageWriting(
    */
   const title = page.title;
   const reopen = useMemo(() => (open ? { action: { label: "Open page", run: open } } : {}), [open]);
+  /** A save turned back once the page has closed: kept for the page opened again, or said. */
+  const turnedBackClosed = useCallback(
+    (error: unknown, mine: PageDoc, base: string) => {
+      const held = writerHeld(error);
+      if (!savedFirst(error) && !held) return say(refusedSentence(error));
+      keptAfterClose.set(id, { mine, base, as: held ? "suggestion" : "replaced" });
+      // The page opened again reads it anyway, so a failed read says nothing; a page gone or no
+      // longer readable keeps nothing to open.
+      readNewer().catch((failed) => {
+        if (failed instanceof ApiError && (failed.status === 403 || failed.status === 404))
+          keptAfterClose.delete(id);
+      });
+      say(
+        held
+          ? `Someone else is writing ${title}. Open it to send your change as a suggestion.`
+          : `Someone saved ${title} before your change. Open it to put your change back.`,
+        reopen,
+      );
+    },
+    [readNewer, id, title, reopen],
+  );
   const turnedBack = useCallback(
     async (error: unknown, entry: PageEntry) => {
       const mine = keptChange(entry);
       const base = entry.pinned.base;
-      if (!shown.current) {
-        if (!savedFirst(error)) return say(refusedSentence(error));
-        keptAfterClose.set(id, { mine, base });
-        // The page opened again reads it anyway, so a failed read says nothing; a page gone or no
-        // longer readable keeps nothing to open.
-        readNewer().catch((failed) => {
-          if (failed instanceof ApiError && (failed.status === 403 || failed.status === 404))
-            keptAfterClose.delete(id);
-        });
-        return say(
-          `Someone saved ${title} before your change. Open it to put your change back.`,
-          reopen,
-        );
-      }
+      if (!shown.current) return turnedBackClosed(error, mine, base);
       if (error instanceof ApiError && error.refusal?.code === "page-merge-conflict") {
         await showNewer();
         setClash({ mine, base, error, rest: false });
@@ -263,14 +304,20 @@ export function usePageWriting(
         await showNewer();
         return setWriting({ state: "replaced", mine, base });
       }
-      if (error instanceof ApiError && error.refusal?.code === "page-writer-held") {
+      if (writerHeld(error)) {
         void queryClient.invalidateQueries({ queryKey: pageKey });
+        // A put-back left the editor on the head: the reader's change goes back in it, to be
+        // suggested on the revision it was written on.
+        if (entry.pinned.merge) {
+          editor.current?.setDoc(mine);
+          suggestBase.current = base;
+        }
         suggesting.current = true;
         return setWriting({ state: "suggesting" });
       }
       setWriting({ state: "failed", what: NOT_SAVED, error });
     },
-    [queryClient, pageKey, shown, showNewer, readNewer, keptChange, id, title, reopen],
+    [queryClient, pageKey, shown, showNewer, keptChange, turnedBackClosed, editor],
   );
 
   // The slot's callbacks read this page's latest, and once it has closed, its last.
@@ -403,24 +450,42 @@ export function usePageWriting(
     [heldByOther, page.writer_actor_id, at, answered, slotNow, queryClient, pageKey, take, id],
   );
 
+  /**
+   * A kept suggestion whose writer let go since (a place that lapsed, or read stale on opening): the
+   * change is kept to put back on the revision it was written on, never dropped.
+   */
+  const keptToPutBack = useCallback(
+    (mine: PageDoc, base: string) => {
+      suggesting.current = false;
+      suggestBase.current = undefined;
+      if (page.head) editor.current?.setDoc(page.head.content);
+      setWriting({ state: "replaced", mine, base, held: true });
+    },
+    [editor, page.head],
+  );
+
   const suggest = useCallback(async () => {
     const doc = editor.current?.doc();
-    const base = bases.get(id);
+    const base = suggestBase.current ?? bases.get(id);
     if (!doc || !base) return;
     setWriting({ state: "saving" });
     try {
       await suggestWrite.mutateAsync({ ...at, base_revision_id: base, content: doc });
       suggesting.current = false;
+      suggestBase.current = undefined;
       if (page.head) editor.current?.setDoc(page.head.content);
       setWriting({ state: "suggested" });
     } catch (error) {
+      if (suggestBase.current && refusedFor(error, "page-no-writer"))
+        return keptToPutBack(doc, base);
       setWriting({ state: "failed", what: "The suggestion could not be sent.", error });
     }
-  }, [at, editor, page.head, id, suggestWrite]);
+  }, [at, editor, page.head, id, suggestWrite, keptToPutBack]);
 
   /** Sets the reader's own change aside, back to the head. */
   const discard = useCallback(() => {
     suggesting.current = false;
+    suggestBase.current = undefined;
     const slot = slotIfAny<PageDoc, Pinned, PageDetail>(id);
     if (slot) drop(slot);
     if (page.head) editor.current?.setDoc(page.head.content);

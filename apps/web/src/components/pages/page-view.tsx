@@ -309,6 +309,7 @@ function TurnedBack({
       {writing.writing.state === "replaced" && (
         <Replaced
           mine={writing.writing.mine}
+          held={writing.writing.held === true}
           head={page.head?.content ?? null}
           putting={writing.puttingBack}
           onPutBack={writing.putBack}
@@ -329,21 +330,31 @@ function TurnedBack({
   );
 }
 
-/** A save turned back by a newer head: the newer text shows, and the reader's change goes back on request. */
+/**
+ * A save turned back by a newer head, or because someone else was writing: the page as it is now
+ * shows, and the reader's change goes back on request.
+ */
 function Replaced({
   mine,
+  held,
   head,
   putting,
   onPutBack,
 }: {
   mine: PageDoc;
+  /** Turned back because someone else held the writer's place, not for a newer save. */
+  held: boolean;
   head: PageDoc | null;
   putting: { isPending: boolean };
   onPutBack: () => void;
 }) {
   return (
     <div role="status" className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm">
-      <p>Someone saved this page while you wrote, so your change was not saved. This is theirs.</p>
+      <p>
+        {held
+          ? "Someone else was writing this page, so your change was not saved. This is the page now."
+          : "Someone saved this page while you wrote, so your change was not saved. This is theirs."}
+      </p>
       <PageChanges changes={pageChanges(head, mine)} />
       <CommandButton
         touch

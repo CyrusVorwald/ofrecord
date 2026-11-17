@@ -28,6 +28,8 @@ const textOf = (d: PageDoc | null | undefined) => {
 };
 
 const ME = "0190a000-0000-7000-8000-0000000000e1";
+/** Someone else, who may hold the writer's place. */
+const OTHER = "0190a000-0000-7000-8000-0000000000e2";
 const at = {
   project_id: "0190a000-0000-7000-8000-0000000000a1",
   case_id: "0190a000-0000-7000-8000-0000000000c1",
@@ -37,7 +39,7 @@ const at = {
 /**
  * What a save does on the fake server: lands; lands with its answer lost; never arrives; fails;
  * waits to be let go; meets someone else's save first; meets someone else in the writer's place;
- * or, put back, meets a block both changed, at once or once let go.
+ * is refused for another reason; or, put back, meets a block both changed, at once or once let go.
  */
 type Plan =
   | "ok"
@@ -47,6 +49,7 @@ type Plan =
   | "hold"
   | "conflict-first"
   | "held-writer"
+  | "refused"
   | "merge-conflict"
   | "merge-conflict-held";
 
@@ -59,6 +62,11 @@ let server: {
   head: string;
   n: number;
   writer: string | null;
+  /** Until when the writer holds the place, as the page reads it. */
+  writerUntil: string | null;
+  /** What each suggestion meets: taken, or refused because no one writes any more. */
+  suggestPlans: ("ok" | "no-writer")[];
+  suggestions: { content: string | undefined; base: string }[];
   replies: Map<string, PageDetail>;
   plans: Plan[];
   holds: (() => void)[];
@@ -84,7 +92,7 @@ const detailOf = (): PageDetail =>
     head_revision_id: server.head,
     head_number: server.n,
     writer_actor_id: server.writer,
-    writer_until: null,
+    writer_until: server.writerUntil,
     ready_to_freeze_at: null,
     document_id: null,
     frozen_version_id: null,
@@ -179,6 +187,20 @@ function fakeServer(
       return Promise.reject(error);
     }
   }
+  if (name === "suggest-page-edit") {
+    server.suggestions.push({
+      content: textOf(input.content as PageDoc),
+      base: input.base_revision_id as string,
+    });
+    if (server.suggestPlans.shift() === "no-writer")
+      return Promise.reject(
+        new ApiError(422, {
+          error: { code: "refused", message: "Nobody is editing.", request_id: "req-n" },
+          refusal: { code: "page-no-writer", message: "Nobody is editing." },
+        } as never),
+      );
+    return Promise.resolve(detailOf());
+  }
   if (name !== "save-page-revision") return Promise.resolve({});
   const content = input.content as PageDoc;
   const base = input.base_revision_id as string;
@@ -215,6 +237,13 @@ function fakeServer(
         new ApiError(422, {
           error: { code: "refused", message: "Someone else is writing.", request_id: "req-h" },
           refusal: { code: "page-writer-held", message: "Someone else is writing." },
+        } as never),
+      );
+    case "refused":
+      return Promise.reject(
+        new ApiError(422, {
+          error: { code: "refused", message: "This page is frozen.", request_id: "req-f" },
+          refusal: { code: "page-frozen", message: "This page is frozen." },
         } as never),
       );
     case "conflict-first":
@@ -305,6 +334,9 @@ beforeEach(() => {
     head: "r1",
     n: 1,
     writer: ME,
+    writerUntil: null,
+    suggestPlans: [],
+    suggestions: [],
     replies: new Map(),
     plans: [],
     holds: [],
@@ -605,14 +637,94 @@ describe("a save turned back after the page closed (quality web-11b, Q3)", () =>
   });
 
   it("a late save refused for any other reason keeps nothing", async () => {
-    server.plans.push("held-writer");
+    server.plans.push("refused");
     const first = open();
     type(first.result, "Mine");
     first.unmount();
     await settle();
-    expect(vi.mocked(say).mock.calls).toEqual([["Someone else is writing."]]);
+    expect(vi.mocked(say).mock.calls).toEqual([["This page is frozen."]]);
     const again = open();
     expect(again.result.current.writing.state).toBe("saved");
+  });
+
+  /** Someone else holds the writer's place, for ten minutes more. */
+  const otherWrites = () => {
+    server.writer = OTHER;
+    server.writerUntil = new Date(Date.now() + 600_000).toISOString();
+  };
+  /** The reader types, closes the page, and the save that closing sends meets another writer. */
+  const closedOnHeldWriter = async () => {
+    server.plans.push("held-writer");
+    const first = open();
+    type(first.result, "Mine");
+    otherWrites();
+    first.unmount();
+    await settle();
+  };
+
+  it("a late save refused because someone else writes opens again as the suggestion", async () => {
+    openPage.mockClear();
+    await closedOnHeldWriter();
+    const [sentence, options] = vi.mocked(say).mock.calls.at(-1) ?? [];
+    expect(sentence).toBe(
+      "Someone else is writing Risk determination. Open it to send your change as a suggestion.",
+    );
+    (options as { action: { label: string; run: () => void } }).action.run();
+    expect(openPage).toHaveBeenCalledOnce();
+    const again = open();
+    expect(again.result.current.writing.state).toBe("suggesting");
+    expect(textOf(again.result.current.opening)).toBe("Mine");
+    // The page's editor opens with `opening` (page-view.tsx); this one is set by hand.
+    editor.current.text = again.result.current.opening as PageDoc;
+    await act(async () => again.result.current.suggest());
+    expect(server.suggestions).toEqual([{ content: "Mine", base: "r1" }]);
+    expect(again.result.current.writing.state).toBe("suggested");
+  });
+
+  it("opened again after the writer's place lapsed, the kept change is Put my change back on its revision", async () => {
+    await closedOnHeldWriter();
+    server.writer = null;
+    server.writerUntil = null;
+    client.setQueryData(keys.page(at.case_id, at.page_id), detailOf());
+    const again = open();
+    const was = again.result.current.writing;
+    expect(was).toMatchObject({ state: "replaced", held: true, base: "r1" });
+    expect(was.state === "replaced" && textOf(was.mine)).toBe("Mine");
+    await settle();
+    act(() => again.result.current.putBack());
+    await settle();
+    expect(sent().at(-1)).toMatchObject({ content: "Mine", base: "r1", merge: true });
+  });
+
+  it("a put-back refused because someone writes again keeps the change in the editor as a suggestion on its revision", async () => {
+    await closedOnHeldWriter();
+    server.writer = null;
+    server.writerUntil = null;
+    client.setQueryData(keys.page(at.case_id, at.page_id), detailOf());
+    const again = open();
+    // The page's editor opens on the head beside the notice (page-view.tsx); set by hand here.
+    editor.current.text = doc("One");
+    await settle();
+    server.plans.push("held-writer");
+    otherWrites();
+    act(() => again.result.current.putBack());
+    await settle();
+    expect(again.result.current.writing.state).toBe("suggesting");
+    expect(textOf(editor.current.text)).toBe("Mine");
+    await act(async () => again.result.current.suggest());
+    expect(server.suggestions).toEqual([{ content: "Mine", base: "r1" }]);
+  });
+
+  it("a suggestion refused because no one writes any more becomes Put my change back, nothing dropped", async () => {
+    await closedOnHeldWriter();
+    client.setQueryData(keys.page(at.case_id, at.page_id), detailOf());
+    server.suggestPlans.push("no-writer");
+    const again = open();
+    editor.current.text = again.result.current.opening as PageDoc;
+    await act(async () => again.result.current.suggest());
+    const was = again.result.current.writing;
+    expect(was).toMatchObject({ state: "replaced", held: true, base: "r1" });
+    expect(was.state === "replaced" && textOf(was.mine)).toBe("Mine");
   });
 
   it("a save turned back after the page closed is kept: the page opened again in this tab shows the notice with the reader's change", async () => {
