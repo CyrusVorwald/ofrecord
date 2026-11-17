@@ -262,6 +262,97 @@
       }
     },
     {
+      "includes": [
+        "packages/db/**",
+        "!**/*.test.ts",
+        "!**/vitest.config.ts",
+        "!**/testing/**",
+        "!**/fixtures/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@ofrecord/adapter-*"],
+                    "message": "Adapters are selected by the deployment profile loader (apps/api/src/profile.ts) only."
+                  },
+                  {
+                    "group": [
+                      "@ofrecord/ports/testing",
+                      "@ofrecord/db/testing",
+                      "@ofrecord/service/testing",
+                      "@ofrecord/ui/testing/*",
+                      "vitest",
+                      "vitest/*",
+                      "**/testing",
+                      "**/testing/**",
+                      "**/fixtures",
+                      "**/fixtures/**",
+                      "@/testing",
+                      "@/testing/**",
+                      "jsdom",
+                      "@testing-library/*"
+                    ],
+                    "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
+                  },
+                  {
+                    "group": [
+                      "@ofrecord/schemas",
+                      "@ofrecord/schemas/**",
+                      "!@ofrecord/schemas/lists",
+                      "!@ofrecord/schemas/context",
+                      "!@ofrecord/schemas/page-text",
+                      "!@ofrecord/schemas/uuid",
+                      "zod",
+                      "zod/**"
+                    ],
+                    "message": "db reads only schemas' plain lists (lists, context, page-text, uuid), never its zod (DECISIONS.md, D-6 entry)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/db/**/*.test.ts", "packages/db/src/testing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@ofrecord/adapter-*"],
+                    "message": "Adapters are selected by the deployment profile loader (apps/api/src/profile.ts) only."
+                  },
+                  {
+                    "group": [
+                      "@ofrecord/schemas",
+                      "@ofrecord/schemas/**",
+                      "!@ofrecord/schemas/lists",
+                      "!@ofrecord/schemas/context",
+                      "!@ofrecord/schemas/page-text",
+                      "!@ofrecord/schemas/uuid",
+                      "zod",
+                      "zod/**"
+                    ],
+                    "message": "db reads only schemas' plain lists (lists, context, page-text, uuid), never its zod (DECISIONS.md, D-6 entry)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/ui/src/components/sidebar.tsx"],
       "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "off" } } }
     },

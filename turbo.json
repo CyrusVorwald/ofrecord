@@ -79,7 +79,7 @@
       },
       "db": {
         "dependencies": {
-          "allow": ["config"]
+          "allow": ["schemas", "config"]
         }
       },
       "service": {

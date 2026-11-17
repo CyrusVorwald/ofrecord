@@ -76,6 +76,30 @@ describe("restricted imports", () => {
     );
   });
 
+  it("lets packages/db read only schemas' plain lists, in its tests too, and keeps its other rules (quality schemas D-6)", () => {
+    const refusedInDb: Record<string, string> = {
+      "packages/db/src/zz_schemas.ts": 'import "@ofrecord/schemas";\n',
+      "packages/db/src/zz_contracts.ts": 'import "@ofrecord/schemas/contracts/inbox";\n',
+      "packages/db/src/zz_meetings.ts": 'import "@ofrecord/schemas/meetings";\n',
+      "packages/db/src/zz_zod.ts": 'import "zod";\n',
+      "packages/db/src/zz_zod_mini.ts": 'import "zod/mini";\n',
+      "packages/db/src/zz_schemas.test.ts": 'import "@ofrecord/schemas/meetings";\n',
+      "packages/db/src/testing/zz_zod.ts": 'import "zod";\n',
+      // The rules every package's runtime code and tests keep, which db's own overrides restate.
+      "packages/db/src/zz_adapter.ts": 'import "@ofrecord/adapter-local";\n',
+      "packages/db/src/zz_support.ts": 'import "./testing/x.ts";\n',
+      "packages/db/src/zz_adapter.test.ts": 'import "@ofrecord/adapter-local";\n',
+    };
+    const allowedInDb: Record<string, string> = {
+      "packages/db/src/zz_lists.ts":
+        'import "@ofrecord/schemas/lists";\nimport "@ofrecord/schemas/context";\nimport "@ofrecord/schemas/page-text";\nimport "@ofrecord/schemas/uuid";\n',
+      "packages/db/src/zz.test.ts": 'import "./testing/x.ts";\nimport "@ofrecord/schemas/lists";\n',
+      "packages/db/src/testing/zz_lists.ts": 'import "@ofrecord/schemas/uuid";\n',
+    };
+    const seen = reported({ ...refusedInDb, ...allowedInDb }, "lint/style/noRestrictedImports");
+    assert.deepEqual([...seen].sort(), Object.keys(refusedInDb).sort());
+  });
+
   it("restates the test-helper group whole in every override for runtime code", () => {
     type Override = {
       includes: string[];
