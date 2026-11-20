@@ -151,6 +151,31 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
     ]);
   });
 
+  it("reads an event whose detail holds an id that is not a UUID, naming nothing by it", async () => {
+    const at = h.clock.now().toISOString();
+    h.clock.advance(1_000);
+    // Thirty-six dashes, or digits, once passed the guard, and the cast after it failed the whole read.
+    await h.sql("system", (tx) =>
+      audit(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        {
+          kind: "role.granted",
+          actorId: h.people.admin.id,
+          channel: "web",
+          detail: { role_id: "-".repeat(36), project_id: "0".repeat(36) },
+        },
+      ),
+    );
+    const event = (await list({ from: at })).items.find((e) => e.kind === "role.granted");
+    expect(event).toBeDefined();
+    expect(event?.project_id).toBeNull();
+  });
+
   it("records each reader's read with its filters, once a sitting, before anything is read", async () => {
     await h.grantRole("reviewer", "Admin", null);
     const before = (await reads()).length;
