@@ -1,5 +1,6 @@
 import { auditText, caseLabel } from "@ofrecord/engine";
 import type { Channel } from "@ofrecord/schemas";
+import { UUID } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 
 /** What the audit log is filtered by (`list-audit-events`, `export-audit-log`; wave 7, SA-3). */
@@ -22,10 +23,11 @@ export const recordedFilter = (f: AuditFilter): Record<string, unknown> =>
       .map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]),
   );
 
-const UUID = "^[0-9a-fA-F-]{36}$";
+/** The whole of a detail field is a UUID, by the one rule the contracts read (`UUID`). */
+const WHOLE_UUID = `^${UUID}$`;
 /** A uuid in the detail, or null when the field holds anything else, so a cast never fails. */
 const detailId = (field: string) =>
-  sql`CASE WHEN e.detail->>${field} ~ ${UUID} THEN (e.detail->>${field})::uuid END`;
+  sql`CASE WHEN e.detail->>${field} ~ ${WHOLE_UUID} THEN (e.detail->>${field})::uuid END`;
 
 /**
  * The events and the names their sentences need, under the reader's own row-level security: who
