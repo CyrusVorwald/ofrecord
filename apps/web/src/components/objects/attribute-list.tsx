@@ -1,4 +1,6 @@
+import { minorUnits } from "@ofrecord/schemas/currency";
 import { type AttributeTypeName, countedAttributeTypes } from "@ofrecord/schemas/lists";
+import { formatNumber } from "@ofrecord/schemas/number-format";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -18,7 +20,7 @@ import { useKept } from "@/hooks/use-kept";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
-import { attributeTypeLabels, startingCurrency } from "@/lib/format";
+import { attributeTypeLabels, counted, startingCurrency } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
 import { sameValue } from "@/lib/same-value";
@@ -152,6 +154,7 @@ function Summary({
             typeOf(a, objects),
             a.config.currency,
             a.config.max !== undefined && `Maximum ${a.config.max}`,
+            placesWords(a),
           ]}
         />
         {options && <span className="block truncate text-xs">{options}</span>}
@@ -594,6 +597,7 @@ function AttributeForm({
     ["config.currency", fieldId(id, "currency")],
     ["config.max", fieldId(id, "max")],
     ["config.object_id", fieldId(id, "object")],
+    ["config.decimal_places", fieldId(id, "decimal_places")],
   ]);
   return (
     <DialogForm
@@ -734,7 +738,13 @@ function TypeFields({
           id={fieldId(id, "currency")}
           label="Currency"
           value={draft.config.currency ?? ""}
-          onChange={(event) => setConfig({ currency: event.target.value || undefined })}
+          onChange={(event) => {
+            const currency = event.target.value || undefined;
+            // Places past the new code's own decimals are dropped, as its select offers none.
+            const places = draft.config.decimal_places;
+            const past = places !== undefined && places > minorUnits(currency ?? "");
+            setConfig({ currency, ...(past ? { decimal_places: undefined } : {}) });
+          }}
           problem={problems["config.currency"]}
           spellCheck={false}
         />
@@ -754,6 +764,14 @@ function TypeFields({
           problem={problems["config.max"]}
         />
       )}
+      {(draft.type === "number" || draft.type === "currency") && (
+        <DecimalPlaces
+          id={fieldId(id, "decimal_places")}
+          draft={draft}
+          onChange={(places) => setConfig({ decimal_places: places })}
+          problem={problems["config.decimal_places"]}
+        />
+      )}
       {draft.type === "record_reference" && !a && (
         <Select
           id={fieldId(id, "object")}
@@ -767,5 +785,72 @@ function TypeFields({
         </Select>
       )}
     </>
+  );
+}
+
+/**
+ * A row's words for its decimal places: none when not set or a currency's own, which are no
+ * setting, as its select says; "No decimal places" for 0.
+ */
+function placesWords(a: Attribute) {
+  const places = a.config.decimal_places;
+  if (
+    places === undefined ||
+    (a.type === "currency" && places === minorUnits(a.config.currency ?? ""))
+  )
+    return false;
+  return places === 0 ? "No decimal places" : counted(places, "decimal place");
+}
+
+/** The value every choice of decimal places shows at its places, as Attio's number format does. */
+const EXAMPLE = "1250.5";
+
+/**
+ * A number's or currency's decimal places (Attio's number format; DECISIONS.md, decimal places),
+ * each choice showing 1250.5 at its places. A number offers "As typed" and 0 to 4. A currency
+ * offers 0 up to its own decimals, which are no setting: chosen, it sends none, and it is chosen
+ * while none is set. A setting the choices do not offer, made through the API, shows as it is.
+ */
+function DecimalPlaces({
+  id,
+  draft,
+  onChange,
+  problem,
+}: {
+  id: string;
+  draft: Draft;
+  onChange: (places: number | undefined) => void;
+  problem: string | undefined;
+}) {
+  const held = draft.config.decimal_places;
+  const code = draft.type === "currency" ? (draft.config.currency ?? "") : undefined;
+  const own = code === undefined ? undefined : minorUnits(code);
+  const offered = Array.from({ length: (own ?? 4) + 1 }, (_, places) => places);
+  if (
+    held !== undefined &&
+    Number.isInteger(held) &&
+    held >= 0 &&
+    held <= 4 &&
+    !offered.includes(held)
+  )
+    offered.push(held);
+  const whose = code && /^[A-Z]{3}$/.test(code) ? `${code}'s` : "the currency's";
+  const label = (places: number) =>
+    `${places} · ${formatNumber(EXAMPLE, { currency: code, decimal_places: places })}${places === own ? ` (${whose} decimals)` : ""}`;
+  return (
+    <Select
+      id={id}
+      label="Decimal places"
+      value={held === undefined || held === own ? "" : String(held)}
+      onChange={(value) => onChange(value === "" ? undefined : Number(value))}
+      problem={problem}
+    >
+      {own === undefined && <NativeSelectOption value="">As typed</NativeSelectOption>}
+      {offered.map((places) => (
+        <NativeSelectOption key={places} value={places === own ? "" : String(places)}>
+          {label(places)}
+        </NativeSelectOption>
+      ))}
+    </Select>
   );
 }

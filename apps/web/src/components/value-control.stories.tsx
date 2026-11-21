@@ -18,7 +18,7 @@ const fields: [ValueField, unknown][] = [
   [{ slug: "phone", label: "Phone", type: "phone" }, { e164: "+15550100" }],
   [{ slug: "seats", label: "Seats", type: "number" }, 12],
   [{ slug: "score", label: "Score", type: "rating", max: 10 }, 7],
-  [{ slug: "amount", label: "Amount", type: "currency", currency: "USD" }, { amount: "1250" }],
+  [{ slug: "amount", label: "Amount", type: "currency", currency: "USD" }, { amount: "1250.5" }],
   [{ slug: "due", label: "Due", type: "date" }, "2026-10-01"],
   [{ slug: "call", label: "Call at", type: "timestamp" }, null],
   [{ slug: "urgent", label: "Urgent", type: "checkbox" }, true],
@@ -87,7 +87,8 @@ export const EachType: Story = {
       "max",
       "10",
     );
-    await expect(canvas.getByRole("textbox", { name: "Amount (optional)" })).toHaveValue("1,250");
+    // The amount as stored, grouped, never at its attribute's decimal places, so an edit keeps it.
+    await expect(canvas.getByRole("textbox", { name: "Amount (optional)" })).toHaveValue("1,250.5");
     await expect(
       canvas.getByRole("textbox", { name: "Amount (optional)" }),
     ).toHaveAccessibleDescription("USD");

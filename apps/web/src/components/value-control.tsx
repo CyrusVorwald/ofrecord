@@ -1,4 +1,5 @@
 import { addressPartNames, addressParts } from "@ofrecord/schemas/lists";
+import { formatNumber } from "@ofrecord/schemas/number-format";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
@@ -26,7 +27,7 @@ import { AddButton } from "@/components/add-button";
 import { FieldProblem } from "@/components/field-problem";
 import { selectOptions } from "@/components/fields";
 import { RecordChoice } from "@/components/record-choice";
-import { groupAmount, inputOfInstant } from "@/lib/format";
+import { inputOfInstant } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory } from "@/lib/tables";
 
@@ -324,8 +325,9 @@ function heldText(type: string, value: unknown): string {
     return String(value);
   }
   const held: Partial<Record<string, unknown>> = value;
-  // An amount is drawn grouped, as the offer it came from says it (review S3).
-  if (type === "currency" && typeof held.amount === "string") return groupAmount(held.amount);
+  // An amount is drawn grouped, as the offer it came from says it (review S3), and exact, never at
+  // its attribute's decimal places, so saving it unchanged keeps it.
+  if (type === "currency" && typeof held.amount === "string") return formatNumber(held.amount);
   return String(
     held.amount ?? held.option_id ?? held.record_id ?? held.actor_id ?? held.e164 ?? "",
   );

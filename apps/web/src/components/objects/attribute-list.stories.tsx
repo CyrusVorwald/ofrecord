@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { attributeTypeLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { attributeList, objectList } from "@/lib/tables";
+import { type Attribute, attributeList, objectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { expectStill, layerShown, openSheet } from "@/testing/stability";
 import {
@@ -32,11 +32,12 @@ const rows = [
   attributeRow(4, "name", "text", {}, { is_builtin: true, is_required: true }),
   attributeRow(5, "fax", "phone", {}, { archived_at: "2026-09-10T09:00:00.000Z" }),
   attributeRow(6, "score", "rating", { max: 5 }),
+  attributeRow(7, "weight", "number", { decimal_places: 0 }),
 ];
 const page = { items: rows, next_cursor: null };
-const queries = (reader = definitionManager()) => [
+const queries = (reader = definitionManager(), listed = page) => [
   [keys.session(), reader],
-  [attributeList({ object_id: OBJECT_ID }).queryKey, page],
+  [attributeList({ object_id: OBJECT_ID }).queryKey, listed],
   [objectList(PROJECT_ID).queryKey, { items: [objectRow(), partyObject], next_cursor: null }],
 ];
 
@@ -89,6 +90,7 @@ export const List: Story = {
       "Sentinel vendorNames each recordTextUnique",
       "Sentinel categoryChoiceSentinel equipment, Sentinel services",
       "Sentinel scoreRatingMaximum 5",
+      "Sentinel weightNumberNo decimal places",
     ]);
     await expect(list.getByText("Sentinel name")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add attribute" })).toBeVisible();
@@ -225,15 +227,194 @@ export const SavesTypeFields: Story = {
     // A currency starts filled in, as Attio's does, so a dollar amount is one choice (A18).
     const currency = form.getByRole("textbox", { name: "Currency" });
     await expect(currency).toHaveValue("USD");
+    // Places up to the currency's own, its own chosen while none is set, each with an example.
+    const places = form.getByRole("combobox", { name: "Decimal places" });
+    const choices = () => Array.from(places.querySelectorAll("option"), (o) => o.textContent);
+    await expect(choices()).toEqual([
+      "0 · 1,251 USD",
+      "1 · 1,250.5 USD",
+      "2 · 1,250.50 USD (USD's decimals)",
+    ]);
+    await expect(places).toHaveDisplayValue("2 · 1,250.50 USD (USD's decimals)");
+    await userEvent.clear(currency);
+    await userEvent.type(currency, "JPY");
+    await expect(choices()).toEqual(["0 · 1,251 JPY (JPY's decimals)"]);
     await userEvent.clear(currency);
     await userEvent.type(currency, "EUR");
+    await expect(places).toHaveDisplayValue("2 · 1,250.50 EUR (EUR's decimals)");
     await userEvent.click(form.getByRole("button", { name: "Add attribute" }));
     await waitFor(() => expect(sent).toHaveLength(2));
-    await expect(sent[1]).toMatchObject({
-      slug: "cost",
-      type: "currency",
-      config: { currency: "EUR" },
-    });
+    // The currency's own places are no setting, so none is sent.
+    await expect(sent[1]).toMatchObject({ slug: "cost", type: "currency" });
+    await expect(sent[1]?.config).toEqual({ currency: "EUR" });
+  },
+};
+
+/**
+ * A number's decimal places (Attio's number format): a select of "As typed" and 0 to 4, each with
+ * 1250.5 shown at it; the row says the setting, and "As typed" sends the settings without it.
+ */
+export const DecimalPlaces: Story = {
+  name: "Decimal places",
+  beforeEach: () => {
+    let weight = attributeRow(7, "weight", "number", { decimal_places: 0 });
+    return mockApi([
+      [
+        /PATCH \/api\/v1\/attributes\//,
+        (_request, body) => {
+          sent.push(body);
+          weight = attributeRow(7, "weight", "number", body.config as never);
+          return json(200, weight);
+        },
+      ],
+      [
+        /GET \/api\/v1\/attributes/,
+        () => json(200, { ...page, items: rows.map((r) => (r.slug === "weight" ? weight : r)) }),
+      ],
+    ]);
+  },
+  play: async ({ userEvent }) => {
+    sent.length = 0;
+    await userEvent.click(card(canvas, "weight"));
+    const places = canvas.getByRole("combobox", { name: "Decimal places" });
+    await expect(Array.from(places.querySelectorAll("option"), (o) => o.textContent)).toEqual([
+      "As typed",
+      "0 · 1,251",
+      "1 · 1,250.5",
+      "2 · 1,250.50",
+      "3 · 1,250.500",
+      "4 · 1,250.5000",
+    ]);
+    await expect(places).toHaveValue("0");
+    await userEvent.selectOptions(places, "2 · 1,250.50");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await expect(sent[0]?.config).toEqual({ decimal_places: 2 });
+    await waitFor(() =>
+      expect(card(canvas, "weight")).toHaveTextContent("Sentinel weightNumber2 decimal places"),
+    );
+    await userEvent.click(card(canvas, "weight"));
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Decimal places" }),
+      "As typed",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await expect(sent[1]?.config).toEqual({});
+    await waitFor(() =>
+      expect(card(canvas, "weight")).toHaveTextContent(/^Sentinel weightNumber$/),
+    );
+  },
+};
+
+/** Decimal places the server refuses: its sentence at the select, which takes focus, and no alert. */
+export const DecimalPlacesProblem: Story = {
+  name: "Decimal places problem",
+  beforeEach: api([
+    [
+      /PATCH \/api\/v1\/attributes\//,
+      () =>
+        json(
+          400,
+          failure("invalid", "Sentinel decimal places.", {
+            issues: [{ path: ["config", "decimal_places"], message: "Sentinel decimal places." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ userEvent }) => {
+    await userEvent.click(card(canvas, "weight"));
+    const places = canvas.getByRole("combobox", { name: "Decimal places" });
+    await userEvent.selectOptions(places, "3 · 1,250.500");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(places).toHaveAccessibleDescription("Sentinel decimal places."));
+    await expect(places).toHaveFocus();
+    await expect(places).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/** The list with one more row, as first read and read again after a write. */
+const withRow = (row: Attribute, writes: Route[] = []) => {
+  const listed = { items: [...rows, row], next_cursor: null };
+  return {
+    parameters: { queries: queries(definitionManager(), listed) },
+    beforeEach: () => mockApi([...writes, [/GET \/api\/v1\/attributes/, () => json(200, listed)]]),
+  };
+};
+const choicesOf = (select: HTMLElement) =>
+  Array.from(select.querySelectorAll("option"), (o) => o.textContent);
+
+/**
+ * A currency's places past its own decimals, set through the API, which the select does not
+ * offer: shown as they are and chosen, so the select never says another setting than the row.
+ */
+export const DecimalPlacesPastTheCurrency: Story = {
+  name: "Decimal places past the currency's",
+  ...withRow(attributeRow(8, "fee", "currency", { currency: "USD", decimal_places: 4 })),
+  play: async ({ userEvent }) => {
+    await expect(card(canvas, "fee")).toHaveTextContent(
+      /^Sentinel feeCurrencyUSD4 decimal places$/,
+    );
+    await userEvent.click(card(canvas, "fee"));
+    const places = canvas.getByRole("combobox", { name: "Decimal places" });
+    await expect(choicesOf(places)).toEqual([
+      "0 · 1,251 USD",
+      "1 · 1,250.5 USD",
+      "2 · 1,250.50 USD (USD's decimals)",
+      "4 · 1,250.5000 USD",
+    ]);
+    await expect(places).toHaveDisplayValue("4 · 1,250.5000 USD");
+  },
+};
+
+/**
+ * A currency's own decimals set through the API are no setting: the row says nothing of them and
+ * the select chooses the currency's own, as when none is set.
+ */
+export const DecimalPlacesTheCurrencysOwn: Story = {
+  name: "Decimal places the currency's own",
+  ...withRow(attributeRow(8, "fee", "currency", { currency: "USD", decimal_places: 2 })),
+  play: async ({ userEvent }) => {
+    await expect(card(canvas, "fee")).toHaveTextContent(/^Sentinel feeCurrencyUSD$/);
+    await userEvent.click(card(canvas, "fee"));
+    await expect(canvas.getByRole("combobox", { name: "Decimal places" })).toHaveDisplayValue(
+      "2 · 1,250.50 USD (USD's decimals)",
+    );
+  },
+};
+
+/**
+ * A new currency's places past the decimals of the code it changes to are dropped, so the select
+ * offers what it shows and nothing past it is sent.
+ */
+export const DecimalPlacesFollowTheCurrency: Story = {
+  name: "Decimal places follow the currency",
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/attributes$/,
+      (_request, body) => {
+        sent.push(body);
+        return json(201, attributeRow(8, "fee", "currency", { currency: "JPY" }));
+      },
+    ],
+  ]),
+  play: async ({ userEvent }) => {
+    sent.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: "Add attribute" }));
+    const form = within(canvas.getByRole("form", { name: "New attribute" }));
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await userEvent.keyboard("Fee");
+    await chooseType(userEvent, form, "currency");
+    const places = form.getByRole("combobox", { name: "Decimal places" });
+    await userEvent.selectOptions(places, "1 · 1,250.5 USD");
+    const currency = form.getByRole("textbox", { name: "Currency" });
+    await userEvent.clear(currency);
+    await userEvent.type(currency, "JPY");
+    await expect(choicesOf(places)).toEqual(["0 · 1,251 JPY (JPY's decimals)"]);
+    await userEvent.click(form.getByRole("button", { name: "Add attribute" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await expect(sent[0]?.config).toEqual({ currency: "JPY" });
   },
 };
 
