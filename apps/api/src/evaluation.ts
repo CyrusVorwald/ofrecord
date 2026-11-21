@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { count, groupDigits } from "@ofrecord/engine";
+import { count } from "@ofrecord/engine";
 import {
   type Answer,
   type AnswerOutput,
@@ -13,6 +13,7 @@ import {
   topAnswer,
 } from "@ofrecord/ports";
 import { STEERING_PROBE, STEERING_PROBE_AT, STEERING_PROBE_ID } from "@ofrecord/schemas";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { z } from "zod";
 
 /**

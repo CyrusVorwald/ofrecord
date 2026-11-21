@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
-import { groupDigits } from "@ofrecord/engine";
 import type { CaseDetail } from "@ofrecord/schemas";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { z } from "zod";
 import { seedApps } from "./demo-apps.ts";
 import {

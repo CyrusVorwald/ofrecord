@@ -8,7 +8,6 @@ import {
   formatDateTime,
   formatInstant,
   formatOffset,
-  groupDigits,
   humanizeKey,
   literalType,
   lower,
@@ -146,29 +145,6 @@ describe("words", () => {
 });
 
 describe("numbers", () => {
-  it.each([
-    ["0", "0"],
-    ["999", "999"],
-    ["1000", "1,000"],
-    ["1234567.5", "1,234,567.5"],
-    ["-30000.00", "-30,000.00"],
-    ["-999", "-999"],
-    ["1234.567891234", "1,234.567891234"],
-    ["0.00012345", "0.00012345"],
-    ["123456789012345678901234567890", "123,456,789,012,345,678,901,234,567,890"],
-    ["1e+21", "1e+21"],
-    ["", ""],
-  ])("groups %s as %s", (numeral, grouped) => {
-    expect(groupDigits(numeral)).toBe(grouped);
-  });
-
-  it("groups a numeral of a million digits", () => {
-    const numeral = "9".repeat(1_000_000);
-    const grouped = groupDigits(numeral);
-    expect(grouped.split(",")).toHaveLength(333_334);
-    expect(grouped.replaceAll(",", "")).toBe(numeral);
-  });
-
   it("counts a noun with its number grouped, singular for one alone", () => {
     expect(count(1, "case")).toBe("1 case");
     expect(count(0, "case")).toBe("0 cases");

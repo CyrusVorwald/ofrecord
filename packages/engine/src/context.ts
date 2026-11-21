@@ -4,9 +4,10 @@ import {
   type ContextSource,
   contextSourceWords,
 } from "@ofrecord/schemas/context";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { DAY_MS } from "./dates.ts";
 import { caseLabel } from "./notices.ts";
-import { capitalize, count, groupDigits, joinNames } from "./text.ts";
+import { capitalize, count, joinNames } from "./text.ts";
 
 /**
  * The context item's rules (ADR 0014, section 7; docs/data-model.md, Context), pure: the key an

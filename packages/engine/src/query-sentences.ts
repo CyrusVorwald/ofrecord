@@ -1,5 +1,6 @@
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import type { QuerySubject } from "@ofrecord/schemas/query";
-import { formatInstant, groupDigits } from "./text.ts";
+import { formatInstant } from "./text.ts";
 
 export const nouns: Record<QuerySubject, [one: string, many: string]> = {
   cases: ["case", "cases"],

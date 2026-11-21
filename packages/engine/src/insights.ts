@@ -4,11 +4,12 @@ import {
   measures,
   OTHER_GROUP,
 } from "@ofrecord/schemas/insights";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { allOf, dayStart, type FieldKind, type QueryFilter } from "@ofrecord/schemas/query";
 import { addCalendar } from "./dates.ts";
 import { nouns } from "./query-sentences.ts";
-import { groupDigits, joinNames } from "./text.ts";
+import { joinNames } from "./text.ts";
 
 /**
  * The pure part of an Insight (docs/api-surface.md, Insights): the rows the service read, each with

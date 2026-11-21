@@ -1,4 +1,5 @@
-import { DAY_MS, dayOf, formatDate, groupDigits, parseDay } from "@ofrecord/engine";
+import { DAY_MS, dayOf, formatDate, parseDay } from "@ofrecord/engine";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 
 /**
  * Values compared in code (docs/assisted-submission.md, The Check: comparisons run in code): the

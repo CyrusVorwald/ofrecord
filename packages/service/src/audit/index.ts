@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, groupDigits } from "@ofrecord/engine";
+import { canonical } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
 import { exportChanged } from "../events.ts";

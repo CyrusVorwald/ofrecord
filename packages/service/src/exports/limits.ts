@@ -1,7 +1,7 @@
-import { groupDigits } from "@ofrecord/engine";
 import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
 import { LIST_EXPORT_ROWS_MAX, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/limits";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 
 /**
  * The limits an export holds to (wave 7): the most bytes one file may hold, the most events one

@@ -304,7 +304,7 @@ export const updateAttribute = contract({
   confirmation: "Change the attribute.",
   errors: ["attribute-in-use", "project-archived"],
   description:
-    "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
+    "Changes an attribute's name, requiredness, uniqueness, default, or settings. Its settings are replaced whole, so a key left out, such as decimal places, is cleared. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
 });
 
 export const archiveAttribute = contract({

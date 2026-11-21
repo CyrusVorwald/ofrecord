@@ -10,6 +10,7 @@ import type {
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { localDay } from "../calendar.ts";
 import { dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
@@ -27,7 +28,6 @@ import {
   daysSince,
   describeApplicability,
   formatDate,
-  groupDigits,
   joinNames,
   onDay,
   renderLiteral,

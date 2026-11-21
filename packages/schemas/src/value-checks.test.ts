@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { FormField } from "./form.ts";
 import {
+  AttributeConfig,
   addressOf,
   checkElement,
   checkFormValues,
+  configKeyTypes,
   formValuesSchema,
   isEmailAddress,
   isPhoneNumber,
   recordValueIssues,
+  StoredAttributeConfig,
 } from "./value-checks.ts";
 
 const field = (f: Partial<FormField> & Pick<FormField, "slug" | "type">): FormField =>
@@ -172,4 +175,31 @@ describe("isPhoneNumber", () => {
   it.each(["call me", "n/a", "12", "1234567890123456", "202+555", ""])("refuses %s", (t) =>
     expect(isPhoneNumber(t)).toBe(false),
   );
+});
+
+describe("an Attribute's settings", () => {
+  it("names the types that take each key, a closed list of the contract", () => {
+    expect(configKeyTypes).toEqual({
+      options: ["select", "multi_select"],
+      max: ["rating"],
+      currency: ["currency"],
+      object_id: ["record_reference"],
+      decimal_places: ["number", "currency"],
+    });
+  });
+
+  it("takes decimal places from 0 to 4 and refuses any other at its key", () => {
+    for (const places of [0, 1, 2, 3, 4])
+      expect(AttributeConfig.safeParse({ decimal_places: places }).success).toBe(true);
+    for (const places of [5, -1, 1.5, "2"]) {
+      const issues = AttributeConfig.safeParse({ decimal_places: places }).error?.issues;
+      expect(issues?.map((i) => [i.path, i.message])).toEqual([
+        [["decimal_places"], "Decimal places are a whole number from 0 to 4."],
+      ]);
+    }
+  });
+
+  it("reads any stored decimal places, so one bad row fails no read", () => {
+    expect(StoredAttributeConfig.parse({ decimal_places: 1.5 })).toEqual({ decimal_places: 1.5 });
+  });
 });

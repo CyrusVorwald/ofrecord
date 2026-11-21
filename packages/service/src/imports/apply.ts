@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, count, type Fact, groupDigits, jobFailure, joinNames } from "@ofrecord/engine";
+import { canonical, count, type Fact, jobFailure, joinNames } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { type ImportSize, importTooLarge } from "@ofrecord/schemas/limits";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { isServiceError, notPermitted, refused, ServiceError } from "../errors.ts";

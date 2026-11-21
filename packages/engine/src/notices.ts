@@ -1,16 +1,8 @@
 import type { InboxNoticeKind, RequirementKind } from "@ofrecord/schemas";
 import { type ChatPlatform, chatPlatformNames } from "@ofrecord/schemas/lists";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { NO_ONE_ABLE, SOMEONE, stepSubject } from "./evaluate/names.ts";
-import {
-  capitalize,
-  count,
-  formatDate,
-  formatInstant,
-  groupDigits,
-  joinNames,
-  lower,
-  stop,
-} from "./text.ts";
+import { capitalize, count, formatDate, formatInstant, joinNames, lower, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
 export const caseLabel = (n: number): string => `Case ${n}`;
