@@ -14,7 +14,6 @@ import {
   formatShare,
   formatShortDate,
   formatTime,
-  groupAmount,
   grouped,
   holdReaderTime,
   inputOfInstant,
@@ -175,15 +174,6 @@ describe("a counted noun (final review I12)", () => {
     expect(noun(0, "case")).toBe("cases");
     expect(noun(2, "is", "are")).toBe("are");
     expect(grouped(1204)).toBe("1,204");
-  });
-});
-
-describe("groupAmount", () => {
-  it("groups an amount's whole part as a person reads it, and leaves anything else as it is", () => {
-    expect(groupAmount("1050.00")).toBe("1,050.00");
-    expect(groupAmount("-1234567")).toBe("-1,234,567");
-    expect(groupAmount("12.5")).toBe("12.5");
-    expect(groupAmount("1,050.00")).toBe("1,050.00");
   });
 });
 

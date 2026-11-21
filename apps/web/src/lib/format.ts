@@ -375,15 +375,6 @@ export const valueKindLabels: Record<ValueAnswer["of"], string> = {
   text: "A name or short text",
 };
 
-/** A decimal amount as a person reads it, its whole part grouped: "1050.00" is "1,050.00". */
-export const groupAmount = (amount: string): string =>
-  /^-?\d+(\.\d+)?$/.test(amount)
-    ? amount.replace(
-        /^(-?)(\d+)/,
-        (_, sign: string, whole: string) => sign + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ","),
-      )
-    : amount;
-
 /** Each comparison as a test of when a requirement applies and a value check name it. */
 export const comparisonLabels: Record<ValueAnswer["compare"]["op"], string> = {
   "=": "is",
