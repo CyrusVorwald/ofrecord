@@ -107,13 +107,58 @@ describe("registry binding", async () => {
     }
   });
 
-  // Quality api A-7: the service holds a person to three turns being worked at once.
-  it("documents the turn limit's 409 on the operations that run a turn, and no other", () => {
+  // Quality api A-7: the service holds a person to three turns being worked at once, a limit per
+  // person, so it is the turns' 429 and no 409 names it (quality schemas PR 7).
+  it("documents the turn limit as a 429 on the operations that run a turn, and no 409 names it", () => {
     for (const { id, op } of documented) {
       const conflict = JSON.stringify(op.responses["409"] ?? null);
-      expect(conflict.includes("three answers are already being worked"), id).toBe(
-        id === "ask-assistant" || id === "draft-case-brief",
+      expect(conflict.toLowerCase().includes("three answers"), id).toBe(false);
+    }
+    for (const id of ["ask-assistant", "draft-case-brief"])
+      expect(documented.find((d) => d.id === id)?.op.responses["429"], id).toBeTruthy();
+  });
+
+  // Each limit per person by name, so a limiter added or dropped is seen here, not only in openapi.ts.
+  const LIMITED = [
+    "apply-import",
+    "ask-assistant",
+    "check-process",
+    "create-import",
+    "draft-case-brief",
+    "export-cases",
+    "export-records",
+    "map-import",
+    "replay-process",
+    "review-import",
+    "send-draft",
+    "try-process",
+  ];
+
+  it("documents a 429 on exactly the operations held to a limit per person, and the writes whose dry run is counted", () => {
+    expect(
+      operations
+        .filter((op) => op.limited)
+        .map((op) => op.name)
+        .sort(),
+    ).toEqual(LIMITED);
+    const dryRuns = operations.filter((op) => op.kind === "write" && op.dryRun).map((o) => o.name);
+    expect(dryRuns.length).toBeGreaterThan(10);
+    for (const op of operations) {
+      const entry = documented.find((d) => d.id === op.name)?.op;
+      expect(Boolean(entry?.responses["429"]), op.name).toBe(
+        LIMITED.includes(op.name) || dryRuns.includes(op.name),
       );
+    }
+  });
+
+  it("documents Retry-After, in seconds and optional, on a 429 and on a 503", () => {
+    const responses = (document.components as { responses?: Record<string, Documented> }).responses;
+    for (const name of ["TooManyRequests", "Unavailable"]) {
+      const header = (
+        responses?.[name] as { headers?: Record<string, { required?: boolean; schema?: unknown }> }
+      )?.headers?.["Retry-After"];
+      expect(header, name).toMatchObject({ schema: { type: "integer" } });
+      expect(header?.required, name).not.toBe(true);
     }
   });
 

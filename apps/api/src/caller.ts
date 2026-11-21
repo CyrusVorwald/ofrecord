@@ -125,6 +125,8 @@ interface Failure {
   message: string;
   details?: Record<string, unknown>;
   replayed?: boolean;
+  /** How long to wait before the same request, in ms, when the service knows it; sent as `Retry-After`. */
+  retryAfterMs?: number;
 }
 
 export const notSignedIn = (): Failure => ({
@@ -142,6 +144,7 @@ export function apiErrorOf(error: unknown): Failure {
       message: error.message,
       details: error.details,
       ...(error.replayed ? { replayed: true } : {}),
+      ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
     };
   }
   if (error instanceof HTTPException) {
@@ -157,14 +160,20 @@ export function apiErrorOf(error: unknown): Failure {
   if (error instanceof ApiFailure) return error.failure;
   // A database wait the pool's limits cut short, outside the registry's own translation.
   const busy = busyDatabase(error);
-  if (busy) return { status: busy.status, code: busy.code, message: busy.message };
+  if (busy)
+    return {
+      status: busy.status,
+      code: busy.code,
+      message: busy.message,
+      ...(busy.retryAfterMs === undefined ? {} : { retryAfterMs: busy.retryAfterMs }),
+    };
   return { status: 500, code: "internal", message: "The request could not be completed." };
 }
 
 /**
  * Writes a failure to the process log as its kind deserves (exploratory F15): a refusal or an
- * invalid request not at all, a busy database or an away dependency (503, worth the same request
- * again) as one line, and a fault of OfRecord with its stack, so real errors stand out.
+ * invalid request not at all, a limit per person (429) neither, a busy database or an away dependency
+ * (503, worth the same request again) as one line, and a fault of OfRecord with its stack, so real errors stand out.
  */
 export function logFailure(
   where: string,
@@ -213,8 +222,20 @@ export function errorBodyOf(error: Failure, requestId: string | null): ApiErrorB
   return { ...details, error: { code: error.code, message: error.message, request_id: requestId } };
 }
 
+/**
+ * A wait as `Retry-After` takes it (RFC 9110, 10.2.3): whole seconds, rounded up so a client that
+ * waits exactly that long is not a moment early, and at least one.
+ */
+export const retryAfterSeconds = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
+
+/**
+ * A failure as its response: its status and body, and `Retry-After` when the service knows the wait
+ * (a limit's window, a busy database, a provider's own wait). A wait it does not know is not guessed.
+ */
 export function errorResponse(c: Context, error: Failure): Response {
   if (error.replayed) c.header("Idempotent-Replayed", "true");
+  if (error.retryAfterMs !== undefined)
+    c.header("Retry-After", String(retryAfterSeconds(error.retryAfterMs)));
   return c.json(errorBodyOf(error, c.get("requestId") ?? null), error.status as 400);
 }
 

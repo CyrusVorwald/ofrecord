@@ -1512,9 +1512,14 @@ export const updateRecord = implement(contracts.updateRecord, {
 /** A record `update-records` leaves as it was, with why. */
 type RecordRefusal = { record_id: string; message: string; issues: Issue[] };
 
-/** A check's refusal of one record; any other error fails the request. */
+/** A check's refusal of one record; any other error, a wait among them, fails the request. */
 function refusable(error: unknown): ServiceError {
-  if (!(error instanceof ServiceError) || error.code === "unavailable") throw error;
+  if (
+    !(error instanceof ServiceError) ||
+    error.code === "unavailable" ||
+    error.code === "too_many_requests"
+  )
+    throw error;
   return error;
 }
 

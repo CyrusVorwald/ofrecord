@@ -18,6 +18,7 @@ type ServiceErrorCode = Extract<
   | "conflict"
   | "idempotency_mismatch"
   | "in_flight"
+  | "too_many_requests"
   | "unavailable"
 >;
 
@@ -29,6 +30,7 @@ const statuses: Record<ServiceErrorCode, number> = {
   conflict: 409,
   idempotency_mismatch: 422,
   in_flight: 409,
+  too_many_requests: 429,
   unavailable: 503,
 };
 
@@ -48,14 +50,40 @@ export class ServiceError extends Error {
   afterRollback?: AfterRollback;
   /** The stored answer of an earlier request with the same idempotency key. */
   replayed?: boolean;
-  constructor(code: ServiceErrorCode, message: string, details: Record<string, unknown> = {}) {
+  /**
+   * How long to wait before the same request may go through, in ms, when the service knows it: a
+   * limit's window, a busy database, a provider's own wait. Never in the body; the API sends it as
+   * `Retry-After` in whole seconds, and a job waits it as a port's (jobs/retry.ts).
+   */
+  readonly retryAfterMs?: number;
+  constructor(
+    code: ServiceErrorCode,
+    message: string,
+    details: Record<string, unknown> = {},
+    options: { retryAfterMs?: number | undefined } = {},
+  ) {
     super(message);
     this.name = "ServiceError";
     this.code = code;
     this.status = statuses[code];
     this.details = details;
+    if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
   }
 }
+
+/**
+ * A limit per person (RFC 6585, section 4): 429, with the wait until the limit lets the caller
+ * through when it is known. A limit on how many run at once knows none.
+ */
+export const tooManyRequests = (message: string, retryAfterMs?: number) =>
+  new ServiceError("too_many_requests", message, {}, { retryAfterMs });
+
+/**
+ * OfRecord, or something it needs, cannot answer now: 503, with the wait only when it is known
+ * (RFC 9110, 10.2.3), such as a provider's own `Retry-After`. A wait it does not know is not guessed.
+ */
+export const unavailable = (message: string, retryAfterMs?: number) =>
+  new ServiceError("unavailable", message, {}, { retryAfterMs });
 
 export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
 
@@ -137,9 +165,8 @@ export function busyDatabase(error: unknown): ServiceError | null {
     code === "57P01" ||
     code === "57P02" ||
     /timeout exceeded when trying to connect/i.test(String((error as Error | undefined)?.message));
-  return waited
-    ? new ServiceError("unavailable", "OfRecord is busy. Try again in a moment.")
-    : null;
+  // A second, the longer of whileBusy's own waits: about when such a wait has passed.
+  return waited ? unavailable("OfRecord is busy. Try again in a moment.", 1000) : null;
 }
 /** How long to wait before each try again of `whileBusy`: about a quarter, then one second. */
 const BUSY_WAITS_MS = [250, 1000];
@@ -147,7 +174,9 @@ const BUSY_WAITS_MS = [250, 1000];
 /**
  * Runs `fn`, trying it again when the database was busy (`unavailable`), up to twice, for a step
  * whose costly work is already done outside it, such as storing an answer a model took half a
- * minute to write (wave 6 fix phase, F3). Any other failure, and the last busy one, is thrown.
+ * minute to write (wave 6 fix phase, F3). Any other failure, and the last busy one, is thrown. A limit
+ * (`too_many_requests`) is never tried again here: its wait is the caller's, and no limit is counted
+ * inside such a step.
  */
 export async function whileBusy<T>(fn: () => Promise<T>): Promise<T> {
   for (const wait of BUSY_WAITS_MS) {

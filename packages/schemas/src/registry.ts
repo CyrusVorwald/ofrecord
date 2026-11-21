@@ -85,6 +85,8 @@ export interface OperationDefinition<
   archived?: "allowed";
   /** Reaches a port that can be away, such as a document source: answers 503 while it is. */
   unavailable?: true;
+  /** Is held to a limit per person: answers 429 `too_many_requests` past it, with its wait. */
+  limited?: true;
   /**
    * The API version the operation arrived in (ADR 0015); the first API version when absent. An
    * operation added after a snapshot carries a later one, or `pnpm api:compat` refuses it.

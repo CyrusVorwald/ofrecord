@@ -1,7 +1,10 @@
+import { PortError } from "@ofrecord/ports";
 import { editDistance, fieldsAt, nearestField } from "@ofrecord/schemas/field-names";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { invalidRequest, plainParse } from "./errors.ts";
+import { failure } from "./assistant/turn.ts";
+import { translateSource } from "./documents/sources.ts";
+import { busyDatabase, invalidRequest, isServiceError, plainParse } from "./errors.ts";
 
 const refusal = (schema: z.ZodType, input: unknown) => {
   const parsed = schema.safeParse(input, plainParse);
@@ -100,5 +103,31 @@ describe("the field a misspelled one meant", () => {
     expect(fieldsAt(Input, ["nested"])).toEqual(["inner"]);
     expect(fieldsAt(Input, ["piped"])).toEqual(["x"]);
     expect(fieldsAt(Input, ["nowhere"])).toEqual([]);
+  });
+});
+
+/** A 503 carries the wait it knows, and never a guessed one (quality schemas PR 7). */
+describe("the wait a 503 carries", () => {
+  it("is a second for a busy database, as whileBusy's own last wait", () => {
+    expect(busyDatabase({ cause: { code: "55P03" } })?.retryAfterMs).toBe(1000);
+  });
+
+  it("is a provider's own Retry-After when it named one, and none when it did not", () => {
+    const named = new PortError("provider_error", "Away.", { retryAfterMs: 20_000 });
+    const unnamed = new PortError("provider_error", "Away.");
+    expect(translateSource(named)).toMatchObject({ code: "unavailable", retryAfterMs: 20_000 });
+    expect(translateSource(unnamed).retryAfterMs).toBeUndefined();
+    const caught = (run: () => never) => {
+      try {
+        run();
+      } catch (error) {
+        return isServiceError(error) ? error : undefined;
+      }
+    };
+    expect(caught(() => failure(named))).toMatchObject({
+      code: "unavailable",
+      retryAfterMs: 20_000,
+    });
+    expect(caught(() => failure(unnamed))?.retryAfterMs).toBeUndefined();
   });
 });

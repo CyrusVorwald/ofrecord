@@ -234,8 +234,8 @@ export function createApp(options: AppOptions): App {
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
     logFailure(String(c.get("requestId")), error);
-    // Busy, or a dependency away: worth the same request again shortly (RFC 9110, 10.2.3).
-    if (failure.status === 503) c.header("Retry-After", "1");
+    // A wait the service knows (a limit's window, a busy database, a provider's own Retry-After)
+    // is sent as Retry-After by errorResponse (RFC 9110, 10.2.3); a wait it does not know is not guessed.
     return errorResponse(c, failure);
   });
 

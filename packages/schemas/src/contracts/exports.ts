@@ -216,6 +216,7 @@ export const exportCases = contract({
   // The cases' titles, parties, and values leave OfRecord in the file.
   sensitive: ["outside"],
   path: "/projects/{project_id}/case-export",
+  limited: true,
   input: listCases.input.omit(unpaged).extend({
     list_name: listName,
     /** The cases selected, when the reader exports a selection, as Linear's export takes it. */
@@ -239,6 +240,7 @@ export const exportRecords = contract({
   method: "POST",
   sensitive: ["outside"],
   path: "/record-export",
+  limited: true,
   input: listRecords.input.omit({ ...unpaged, cases: true }).extend({
     /** The Attributes shown as columns, by key, in the table's order. */
     columns: z.array(attributeKey).max(100).optional(),

@@ -27,8 +27,17 @@ import { openResponseEnums } from "./open-enums.ts";
 import { type Node, REF, type Schemas, schemaComponents } from "./openapi-schemas.ts";
 import { API_BASE, inputShape } from "./router.ts";
 
-type ErrorResponse = { description: string; body: z.ZodType };
+/** An error answer: its words, its body, and any headers it carries beside every response's. */
+type ErrorResponse = { description: string; body: z.ZodType; headers?: Record<string, Json> };
 type Json = unknown;
+
+/** `Retry-After` on an error, sent only when the wait is known (RFC 9110, 10.2.3). */
+const retryAfter = {
+  "Retry-After": {
+    description: "The number of seconds to wait before the same request, when the wait is known.",
+    schema: { type: "integer", minimum: 1 },
+  },
+};
 
 /**
  * The error answers that read the same on every operation that can give them, each one component
@@ -53,31 +62,33 @@ const sharedErrors = {
     body: ErrorBody,
   },
   NotJson: { description: "The body is not JSON.", body: ErrorBody },
-  Unavailable: {
-    description: "A service this needs is not available. Try again later.",
+  TooManyRequests: {
+    description:
+      "The caller sent too many of these in a short time, or has too many running at once (`too_many_requests`). `Retry-After`, when present, is the number of seconds to wait.",
     body: ErrorBody,
+    headers: retryAfter,
+  },
+  Unavailable: {
+    description:
+      "A service this needs is not available. Try again later. `Retry-After`, when present, is the number of seconds to wait.",
+    body: ErrorBody,
+    headers: retryAfter,
   },
 } satisfies Record<string, ErrorResponse>;
 const sharedName = new Map<ErrorResponse, string>(
   Object.entries(sharedErrors).map(([name, response]) => [response, name]),
 );
 
-/** The operations that run an assistant turn, which the service holds to three a person (quality api A-7). */
-const turns: ReadonlySet<string> = new Set(["ask-assistant", "draft-case-brief"]);
-
-/** A write's 409: the case changed since `expected_version`, or a taken row; a turn's limit; a key in flight. */
+/** A write's 409: the case changed since `expected_version`, or a taken row; a key in flight. */
 function conflictOf(op: OperationDefinition): ErrorResponse {
   const inFlight = "a request with this Idempotency-Key is still in flight (`in_flight`).";
-  const limit = turns.has(op.name)
-    ? " Or three answers are already being worked for the caller (`conflict`): wait for one to finish."
-    : "";
   if (op.kind === "command" && "expected_version" in inputShape(op))
     return {
-      description: `The case changed since the caller read it: \`current\` is the case as it now stands and \`changes\` says what changed since \`expected_version\`. Or ${inFlight}${limit}`,
+      description: `The case changed since the caller read it: \`current\` is the case as it now stands and \`changes\` says what changed since \`expected_version\`. Or ${inFlight}`,
       body: ConflictError,
     };
   return {
-    description: `A row with this id, slug, or email already exists (\`issues\` names a taken slug at its field), or ${inFlight}${limit}`,
+    description: `A row with this id, slug, or email already exists (\`issues\` names a taken slug at its field), or ${inFlight}`,
     body: InvalidError,
   };
 }
@@ -95,8 +106,9 @@ const forbiddenOf = (op: OperationDefinition, hasBody: boolean): string[] => [
  * unsigned, or not found; a body can be too large, not JSON, or a form post from another site; a
  * permission can be missing; a write can meet a taken id or a request still in flight, and a reused
  * Idempotency-Key; only a command that names the Case's version answers 409 with `current`; an
- * operation that declares refusals, read or write, answers 422 with `refusal`; and one that reaches
- * a port that can be away answers 503.
+ * operation that declares refusals, read or write, answers 422 with `refusal`; one held to a limit
+ * per person, or a write whose dry run is counted, answers 429; and one that reaches a port that
+ * can be away answers 503.
  */
 function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {
   const hasBody = op.method !== "GET";
@@ -128,9 +140,19 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
     out[422] = { description: `The ${reused}`, body: ErrorBody };
   }
   out[410] = sharedErrors.ApiVersionRetired;
-  if (op.unavailable) out[503] = sharedErrors.Unavailable;
-  return out;
+  return { ...out, ...waitsOf(op) };
 }
+
+/**
+ * The answers that say to wait: 429 for one held to a limit per person, or a write whose dry run
+ * is counted (`limitDryRuns`), and 503 for one that reaches a port that can be away.
+ */
+const waitsOf = (op: OperationDefinition): Record<number, ErrorResponse> => ({
+  ...(op.limited || (op.kind === "write" && op.dryRun)
+    ? { 429: sharedErrors.TooManyRequests }
+    : {}),
+  ...(op.unavailable ? { 503: sharedErrors.Unavailable } : {}),
+});
 
 /**
  * The headers on every response, errors included: the request id, the API version it was served
@@ -241,9 +263,9 @@ function bodyOf(op: OperationDefinition, fields: Record<string, z.ZodType>) {
   return Object.keys(meta).length ? body.meta(meta) : body;
 }
 
-const responseOf = ({ description, body }: ErrorResponse) => ({
+const responseOf = ({ description, body, headers }: ErrorResponse) => ({
   description,
-  headers: everyResponse,
+  headers: { ...everyResponse, ...headers },
   content: { "application/json": { schema: body } },
 });
 
@@ -253,7 +275,10 @@ const responseOf = ({ description, body }: ErrorResponse) => ({
  */
 function sharedComponents(schemas: Schemas, operations: readonly OperationDefinition[]) {
   const responses: Record<string, Json> = {};
-  for (const [name, { description, body }] of Object.entries(sharedErrors)) {
+  for (const [name, { description, body, headers }] of Object.entries(sharedErrors) as [
+    string,
+    ErrorResponse,
+  ][]) {
     const id = z.globalRegistry.get(body)?.id;
     // The operations' own errors carry each body as a component, which this refers to; the
     // snapshot test holds every reference resolved.
@@ -261,7 +286,7 @@ function sharedComponents(schemas: Schemas, operations: readonly OperationDefini
     schemas.reference(body);
     responses[name] = {
       description,
-      headers: everyResponse,
+      headers: { ...everyResponse, ...headers },
       content: { "application/json": { schema: { $ref: `${REF}${id}` } } },
     };
   }

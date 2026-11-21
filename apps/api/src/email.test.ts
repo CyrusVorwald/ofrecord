@@ -869,6 +869,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(busy.headers.get("content-type")).toMatch(/^text\/html/);
     expect(await busy.text()).toContain("Nothing was recorded. Try again in a moment.");
 
+    // A 503 whose wait is not known sends none: OfRecord does not guess one.
+    resolve.mockRejectedValueOnce(new ServiceError("unavailable", "The source is away."));
+    const away = await t.app.request(`/email/${secret}`);
+    expect(away.status).toBe(503);
+    expect(away.headers.get("retry-after")).toBeNull();
+
     resolve.mockRejectedValueOnce(new ServiceError("invalid", "That form is not this page's."));
     const refused = await t.app.request(`/email/${secret}`);
     expect(refused.status).toBe(400);
@@ -1208,7 +1214,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(UPLOADS_AT_ONCE));
       const fifth = await upload({ file: file(), document_type_slug: "quote" });
       expect(fifth.status).toBe(503);
-      expect(fifth.headers.get("retry-after")).toBe("1");
+      // A cap on how many run at once knows no wait, so it sends no Retry-After.
+      expect(fifth.headers.get("retry-after")).toBeNull();
       // Said as the file form says it, since a file post records no decision.
       expect(await fifth.text()).toContain("Nothing was added. Try again in a moment.");
       expect(add).toHaveBeenCalledTimes(UPLOADS_AT_ONCE);

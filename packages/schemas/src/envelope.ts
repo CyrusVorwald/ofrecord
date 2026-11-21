@@ -35,7 +35,8 @@ export type Meta = z.infer<typeof Meta>;
 /**
  * Every code an error body carries, a closed list (docs/api-surface.md, Errors): the service's and
  * those the API answers before an operation runs. `in_flight` is a request still running, which a
- * client asks again. Exported for clients, since docs/api-surface.md names it, though no package
+ * client asks again. `too_many_requests` (429) is a limit per person, worth the same request after
+ * `Retry-After`. Exported for clients, since docs/api-surface.md names it, though no package
  * here imports it.
  * @public
  */
@@ -52,6 +53,7 @@ export const errorCodes = [
   "refused",
   "too_large",
   "unsupported_media_type",
+  "too_many_requests",
   "request_failed",
   "unavailable",
   "internal",

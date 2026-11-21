@@ -174,6 +174,7 @@ export const askAssistant = contract({
   ownPagesOnly: true,
   method: "POST",
   path: "/conversations/ask",
+  limited: true,
   input: z.strictObject({
     /** The conversation to continue; a new one is started from the scope when absent. */
     conversation_id: rowId.optional(),
@@ -283,6 +284,7 @@ export const draftCaseBrief = contract({
   ownPagesOnly: true,
   method: "POST",
   path: BRIEFS,
+  limited: true,
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,

@@ -29,7 +29,15 @@ import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
 import { atMost, UPLOADS_AT_ONCE } from "./at-most.ts";
-import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } from "./caller.ts";
+import {
+  apiErrorOf,
+  type Caller,
+  callerFrom,
+  emailCaller,
+  logFailure,
+  retryAfterSeconds,
+  secure,
+} from "./caller.ts";
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
@@ -109,11 +117,12 @@ const multipart = (c: Context) =>
 const emailedUploads = atMost(UPLOADS_AT_ONCE);
 
 /**
- * Busy, or a dependency away: worth the same post again shortly (RFC 9110, 10.2.3), saying nothing
- * was `done`, as the form's own refusals say it.
+ * Busy, or a dependency away: worth the same post again shortly, saying nothing was `done`, as the
+ * form's own refusals say it. `Retry-After` goes only with a wait that is known (RFC 9110, 10.2.3),
+ * a busy database's or a provider's own; a cap on posts at once knows none.
  */
-const busy = (c: Context, done = "recorded") => {
-  c.header("Retry-After", "1");
+const busy = (c: Context, done = "recorded", retryAfterMs?: number) => {
+  if (retryAfterMs !== undefined) c.header("Retry-After", String(retryAfterSeconds(retryAfterMs)));
   return notice(c, 503, "OfRecord is busy", `Nothing was ${done}. Try again in a moment.`);
 };
 
@@ -303,11 +312,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       return notice(c, 403, "Nothing was recorded", "This form was sent from another site.");
     }
     // As the API's own handler: logged as its kind deserves, and a busy database is worth the
-    // same post again shortly (RFC 9110, 10.2.3). A refusal keeps its status and the service's
-    // sentence; nothing else's words reach the page (D-7).
+    // same post again shortly, with Retry-After only when its wait is known (RFC 9110, 10.2.3). A
+    // refusal keeps its status and the service's sentence; nothing else's words reach the page (D-7).
     const failure = apiErrorOf(error);
     logFailure(String(c.get("requestId")), error);
-    if (failure.status === 503) return busy(c);
+    if (failure.status === 503) return busy(c, "recorded", failure.retryAfterMs);
     if (failure.status < 500 && isPageStatus(failure.status))
       return notice(
         c,

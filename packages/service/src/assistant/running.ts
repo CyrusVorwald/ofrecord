@@ -1,4 +1,4 @@
-import { ServiceError } from "../errors.ts";
+import { tooManyRequests } from "../errors.ts";
 
 /** How many assistant turns, answers and case briefs together, one person may have worked at once. */
 const RUNNING_PER_PERSON = 3;
@@ -12,14 +12,14 @@ const RUNNING_PER_PERSON = 3;
 const running = new Map<string, number>();
 
 /**
- * Takes one of the person's places, or refuses 409 when all three are taken. The answer gives the
+ * Takes one of the person's places, or refuses 429 when all three are taken, with no wait: a place
+ * frees when one of the three turns ends, which no one knows ahead. The answer gives the
  * place back; giving it back twice gives back one.
  */
 export function reserveTurn(actorId: string): () => void {
   const now = running.get(actorId) ?? 0;
   if (now >= RUNNING_PER_PERSON)
-    throw new ServiceError(
-      "conflict",
+    throw tooManyRequests(
       "Three answers are already being worked for you. Wait for one to finish.",
     );
   running.set(actorId, now + 1);

@@ -13,7 +13,7 @@ import {
 import { contracts } from "@ofrecord/schemas";
 import { operationWords } from "@ofrecord/schemas/operation-text";
 import { z } from "zod";
-import { cleanError, isServiceError, ServiceError } from "../errors.ts";
+import { cleanError, isServiceError, ServiceError, unavailable } from "../errors.ts";
 import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
 import { plainAnswer } from "./answer-words.ts";
 import {
@@ -309,7 +309,7 @@ export function failure(error: unknown): never {
   if (isPortError(error, "refused"))
     throw new ServiceError("refused", "The assistant declined to answer this. Ask another way.");
   if (isPortError(error))
-    throw new ServiceError("unavailable", "The assistant could not answer just now. Try again.");
+    throw unavailable("The assistant could not answer just now. Try again.", error.retryAfterMs);
   throw error;
 }
 

@@ -1210,7 +1210,9 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       const three = [1, 2, 3].map((n) => ask("approver", { text: `Question ${n}?` }));
       await vi.waitFor(() => expect(entered).toBe(3), { timeout: 15_000 });
       const fourth = await failure(ask("approver", { text: "A fourth?" }));
-      expect(fourth.code).toBe("conflict");
+      expect(fourth.code).toBe("too_many_requests");
+      expect(fourth.status).toBe(429);
+      expect(fourth.retryAfterMs).toBeUndefined();
       expect(fourth.message).toBe(
         "Three answers are already being worked for you. Wait for one to finish.",
       );

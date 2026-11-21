@@ -2,6 +2,7 @@
 export { sql } from "drizzle-orm";
 export { reserveTurn } from "../assistant/running.ts";
 export { sealConnect } from "../chat/identities.ts";
+export { limitEngineReads, limitListExports } from "../limiter.ts";
 export { ensureRole } from "../organization/writes.ts";
 export { withSession } from "../session/index.ts";
 export { escapeHtml, unescapeHtml } from "../text.ts";

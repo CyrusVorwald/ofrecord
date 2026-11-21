@@ -14,7 +14,7 @@ import { listAssignments } from "@ofrecord/schemas/contracts/assignments";
 import { whoami } from "@ofrecord/schemas/contracts/organization";
 import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
 import { z } from "zod";
-import { apiErrorOf, logFailure } from "../caller.ts";
+import { apiErrorOf, logFailure, retryAfterSeconds } from "../caller.ts";
 import { readResource, resourceKinds } from "./resources.ts";
 import { type Tool, toolsOf } from "./tools.ts";
 
@@ -186,7 +186,15 @@ function failed(error: unknown, warning: Text[], requestId: string): CallToolRes
     content: [{ type: "text", text: failure.message }, ...warning],
     _meta: {
       "ofrecord/request_id": requestId,
-      "ofrecord/error": { code: failure.code, status: failure.status, ...failure.details },
+      "ofrecord/error": {
+        code: failure.code,
+        status: failure.status,
+        ...failure.details,
+        // The wait, in whole seconds as Retry-After says it, when the service knows it.
+        ...(failure.retryAfterMs === undefined
+          ? {}
+          : { retry_after: retryAfterSeconds(failure.retryAfterMs) }),
+      },
     },
   };
 }
@@ -195,7 +203,8 @@ function failed(error: unknown, warning: Text[], requestId: string): CallToolRes
  * A list or read handler's failure, and one before a call's own `try`, as `failed()` answers a
  * call's: logged with the request id, and answered in the API's words, never the raw message (the
  * SDK sends a thrown error's message as it is). Below 500 it is the request's fault, as an invalid
- * cursor is (the specification's -32602); at 500 or above, OfRecord's.
+ * cursor is (the specification's -32602); at 500 or above, OfRecord's. No list or read reaches a
+ * limit per person today; a 429 here would be wrong as InvalidParams if one ever did.
  */
 async function guarded<T>(requestId: string, run: () => Promise<T>): Promise<T> {
   try {
