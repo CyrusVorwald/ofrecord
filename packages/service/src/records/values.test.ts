@@ -1,9 +1,12 @@
+import { DECIMAL_PLACES_PROBLEM } from "@ofrecord/schemas/value-checks";
 import { describe, expect, it } from "vitest";
 import {
   type AttributeDef,
   checkElement,
   definitionIssues,
+  factFormats,
   recordIssues,
+  shownPlaces,
   strayConfig,
   toLiteral,
   valueText,
@@ -73,6 +76,49 @@ describe("a value as a person reads it", () => {
     expect(valueText("text", "10000", context)).toBe("10000");
     expect(valueText("date", "2026-05-03", context)).toBe("3 May 2026");
     expect(valueText("timestamp", "2026-05-03T14:05:07Z", context)).toBe("3 May 2026, 14:05 UTC");
+  });
+});
+
+describe("a value at its attribute's decimal places", () => {
+  const context = { options: [], actorName: () => "Someone" };
+
+  it("rounds a number and an amount half away from zero, and pads them", () => {
+    expect(valueText("number", 1250.555, { ...context, decimal_places: 2 })).toBe("1,250.56");
+    expect(valueText("number", [1250.5, 3], { ...context, decimal_places: 0 })).toBe("1,251, 3");
+    const amount = { amount: "1250.50", currency: "USD" };
+    expect(valueText("currency", amount, { ...context, decimal_places: 0 })).toBe("1,251 USD");
+    expect(valueText("currency", amount, { ...context, decimal_places: 4 })).toBe("1,250.5000 USD");
+    expect(valueText("rating", 4, { ...context, decimal_places: 2 })).toBe("4");
+  });
+
+  it("takes the setting except where the read keeps money or every value exact", () => {
+    const number = { type: "number", config: { decimal_places: 2 } };
+    const money = { type: "currency", config: { currency: "USD", decimal_places: 0 } };
+    expect(shownPlaces(number)).toBe(2);
+    expect(shownPlaces(money)).toBe(0);
+    expect(shownPlaces(number, "money")).toBe(2);
+    expect(shownPlaces(money, "money")).toBeUndefined();
+    expect(shownPlaces(number, "all")).toBeUndefined();
+    expect(shownPlaces(money, "all")).toBeUndefined();
+    expect(shownPlaces({ type: "number", config: { decimal_places: "2" } })).toBeUndefined();
+    expect(shownPlaces({ type: "number", config: {} })).toBeUndefined();
+  });
+
+  it("gives the engine each fact's format for a decision's sentence: money exact, a number at its places", () => {
+    expect(
+      factFormats([
+        { slug: "amount", type: "currency", config: { currency: "USD", decimal_places: 0 } },
+        { slug: "weight", type: "number", config: { decimal_places: 2 } },
+        { slug: "count", type: "number", config: {} },
+        { slug: "vendor", type: "text", config: {} },
+      ]),
+    ).toEqual({ amount: { currency: "USD" }, weight: { decimal_places: 2 } });
+  });
+
+  it("shows an amount at its currency's decimals when no places are set, a longer stored one as stored", () => {
+    const shown = (amount: string) => valueText("currency", { amount, currency: "USD" }, context);
+    expect(shown("1250.5")).toBe("1,250.50 USD");
+    expect(shown("10.555")).toBe("10.555 USD");
   });
 });
 
@@ -255,6 +301,13 @@ describe("an attribute's definition", () => {
         "config.max: The maximum is a whole number from 1 to 10.",
       ]);
     expect(issues("rating", { max: 10 })).toEqual([]);
+    for (const type of ["number", "currency"]) {
+      const config = type === "currency" ? { currency: "USD" } : {};
+      expect(issues(type, { ...config, decimal_places: 7 })).toEqual([
+        `config.decimal_places: ${DECIMAL_PLACES_PROBLEM}`,
+      ]);
+      expect(issues(type, { ...config, decimal_places: 4 })).toEqual([]);
+    }
   });
 
   const stray = (type: string, config: Record<string, unknown>) =>
@@ -275,6 +328,11 @@ describe("an attribute's definition", () => {
     expect(stray("actor_reference", { object_id: "01a14000-0000-7000-8000-000000000000" })).toEqual(
       ["config.object_id: An actor reference attribute takes no object."],
     );
+    expect(stray("text", { decimal_places: 2 })).toEqual([
+      "config.decimal_places: A text attribute takes no decimal places.",
+    ]);
+    expect(stray("number", { decimal_places: 2 })).toEqual([]);
+    expect(stray("currency", { currency: "USD", decimal_places: 2 })).toEqual([]);
   });
 
   it("checks a default as a value of the attribute", () => {

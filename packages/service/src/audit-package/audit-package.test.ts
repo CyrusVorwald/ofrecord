@@ -17,6 +17,7 @@ import {
   RequirementEvaluation,
   ValueRow,
 } from "@ofrecord/schemas";
+import { formatNumber } from "@ofrecord/schemas/number-format";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -42,6 +43,7 @@ import {
   terms,
   yesNoCheck,
 } from "../testing/checks.ts";
+import { setDecimalPlaces } from "../testing/decimal-places.ts";
 import {
   asOwner,
   createHarness,
@@ -799,6 +801,78 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       .split("\r\n")
       .find((line) => line.includes(",quantity,"));
     expect(row).toContain(",quantity,Quantity,case,12500,");
+  });
+
+  it("keeps money exact and shows a number at its decimal places, in every file (I18-2)", async () => {
+    const { processId, objectId } = await h.installPurchaseRequest();
+    await setDecimalPlaces(h, objectId, "amount", 0);
+    try {
+      const started = await h.startPurchase({ amount: "1250.5", vendor: "Weighbridge" });
+      await h.run("create-attribute", "admin", {
+        process_id: processId,
+        name: "Weight",
+        slug: "weight",
+        type: "number",
+        config: { decimal_places: 1 },
+      });
+      await h.run("set-fact", "requester", {
+        project_id: s.projectId,
+        case_id: started.case.id,
+        attribute: "weight",
+        value: 2.25,
+      });
+      const form = await h.run<{ form: { id: string } }>("create-form", "admin", {
+        project_id: s.projectId,
+        name: "Weighing",
+        slug: "weighing",
+        schema: {
+          schemaVersion: 1,
+          fields: [{ slug: "weight", label: "Weight", type: "number", attribute: "weight" }],
+        },
+      });
+      const response = await h.run<{ id: string }>("submit-form", "requester", {
+        form_id: form.form.id,
+        project_id: s.projectId,
+        values: { weight: 2.25 },
+      });
+      await h.run("add-evidence", "requester", {
+        project_id: s.projectId,
+        case_id: started.case.id,
+        kind: "form_response",
+        form_response_id: response.id,
+      });
+      h.clock.advance(60_000);
+      const queued = await h.runFull<PackageRow>("generate-audit-package", "approver", {
+        project_id: s.projectId,
+        case_id: started.case.id,
+        formats: ["json", "csv", "pdf"],
+      });
+      await settle();
+      const files = zipText(await storedPackage(h, (await get(queued.body.id)).file_id as string));
+      const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+      const c = bundle.cases[0];
+      const money = formatNumber("1250.5", { currency: "USD" });
+      const weight = formatNumber(2.25, { decimal_places: 1 });
+      const held = (slug: string) => c?.attribute_history.find((v) => v.attribute === slug);
+      expect(held("amount")).toMatchObject({
+        value: { amount: "1250.5", currency: "USD" },
+        value_text: money,
+      });
+      expect(held("weight")).toMatchObject({ value: 2.25, value_text: weight });
+      const weighed = c?.form_responses.find((r) => r.id === response.id);
+      expect(weighed?.fields).toEqual([{ slug: "weight", label: "Weight", value_text: weight }]);
+      const intake = c?.form_responses.flatMap((r) => r.fields).find((f) => f.slug === "amount");
+      expect(intake?.value_text).toBe(money);
+      const csv = (files["csv/attribute_history.csv"] as string).split("\r\n");
+      expect(csv.find((line) => line.includes(",amount,"))).toContain(`,Amount,record,"${money}",`);
+      expect(csv.find((line) => line.includes(",weight,"))).toContain(",weight,Weight,case,2.25,");
+      const html = files["package.html"] as string;
+      expect(html).toContain(money);
+      expect(html).not.toContain(formatNumber("1250.5", { currency: "USD", decimal_places: 0 }));
+      expect(html).toContain(`>${weight}<`);
+    } finally {
+      await setDecimalPlaces(h, objectId, "amount", null);
+    }
   });
 
   it("holds no lock on the case or its record while the PDF renders", async () => {

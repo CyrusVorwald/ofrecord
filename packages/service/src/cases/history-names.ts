@@ -207,7 +207,8 @@ async function sentenceNames(
              WHERE f.id = ANY(${uuidArray(valueIds)}) GROUP BY f.id, a.slug, a.type, a.config`,
       )
     : [];
-  const textOf = await valueTexter(tx, values, asOf);
+  // Money is exact in a decision's sentence (I18-2), whatever places its Attribute shows.
+  const textOf = await valueTexter(tx, values, asOf, "money");
   const slugs = present([
     ...details.flatMap((d) => d.changed_attributes ?? []),
     ...values.map((v) => v.slug),

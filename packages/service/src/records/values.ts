@@ -14,14 +14,14 @@ import {
   optionsIssue,
   SelectOptions,
 } from "@ofrecord/schemas";
-import { minorUnits } from "@ofrecord/schemas/currency";
 import { type AttributeTypeName, addressParts } from "@ofrecord/schemas/lists";
-import { groupDigits } from "@ofrecord/schemas/number-format";
+import { formatNumber, type NumberFormat } from "@ofrecord/schemas/number-format";
 import {
   attributeProblem,
   checkAttributeValue,
   checkElement as checkedElement,
   configKeyTypes,
+  DECIMAL_PLACES_PROBLEM,
   optionsOf,
   RATING_MAX_PROBLEM,
   ratingMax,
@@ -66,12 +66,14 @@ type Options = z.infer<typeof SelectOptions>;
 
 /**
  * What turning a value into text needs beside the value: a select's options, Actors' names, and,
- * where the read knows them, the display names of the Records it refers to.
+ * where the read knows them, the display names of the Records it refers to and the decimal places
+ * a number or an amount is shown at.
  */
 interface TextContext {
   options: Options;
   actorName(id: string): string;
   recordName?(id: string): string | null;
+  decimal_places?: number;
 }
 
 interface AttributeType {
@@ -93,9 +95,6 @@ const dated = (format: (date: Date) => string) => (v: unknown) => {
   const date = new Date(String(v));
   return typeof v === "string" && !Number.isNaN(date.getTime()) ? format(date) : plainText(v);
 };
-/** A number with its thousands grouped: "12,500". */
-const numberText = (v: unknown): string =>
-  typeof v === "number" ? groupDigits(String(v)) : plainText(v);
 
 const text: AttributeType = { literal: asString, text: plainText };
 
@@ -110,6 +109,13 @@ function optionsProblem(options: unknown): Issue | null {
     };
   return optionsIssue(parsed.data);
 }
+
+/** Decimal places, when set, are a whole number from 0 to 4, as the contract holds a request to. */
+const placesProblem = ({ decimal_places: places }: Record<string, unknown>): Issue | null =>
+  places === undefined ||
+  (Number.isInteger(places) && (places as number) >= 0 && (places as number) <= 4)
+    ? null
+    : { path: ["decimal_places"], message: DECIMAL_PLACES_PROBLEM };
 
 const select: AttributeType = {
   literal: (v) => (v as { option_id: string }).option_id,
@@ -141,7 +147,10 @@ const attributeTypes = {
   },
   number: {
     literal: (v) => (typeof v === "number" ? v : null),
-    text: numberText,
+    config: placesProblem,
+    // "12,500", or at the Attribute's decimal places.
+    text: (v, { decimal_places }) =>
+      typeof v === "number" ? formatNumber(v, { decimal_places }) : plainText(v),
   },
   rating: {
     literal: (v) => (typeof v === "number" ? v : null),
@@ -153,18 +162,18 @@ const attributeTypes = {
   },
   currency: {
     literal: (v) => Number((v as { amount: string }).amount),
-    config: ({ currency }) => {
-      const error = currencyCode.safeParse(currency).error;
-      return error ? { path: ["currency"], message: error.issues[0]?.message ?? "" } : null;
+    config: (config) => {
+      const error = currencyCode.safeParse(config.currency).error;
+      if (error) return { path: ["currency"], message: error.issues[0]?.message ?? "" };
+      return placesProblem(config);
     },
-    // Shown with the currency's decimals; a longer fraction, stored before the check, as stored.
-    text(v) {
+    // At the Attribute's decimal places, else the currency's; a longer fraction, stored before
+    // the check, as stored.
+    text(v, { decimal_places }) {
       const { amount, currency } = v as { amount?: string; currency?: string };
-      const [whole, fraction = ""] = amount?.split(".") ?? [];
-      const places = minorUnits(currency ?? "");
-      const shown =
-        amount && fraction.length < places ? `${whole}.${fraction.padEnd(places, "0")}` : amount;
-      return [shown && groupDigits(shown), currency].filter(Boolean).join(" ");
+      return amount
+        ? formatNumber(amount, { currency: currency ?? "", decimal_places })
+        : (currency ?? "");
     },
   },
   date: { literal: asString, text: dated(formatDate) },
@@ -659,15 +668,52 @@ export function toLiteral(a: AttributeDef, value: unknown): Fact {
 }
 
 /**
+ * What a texter keeps exact, whatever decimal places an Attribute shows (DECISIONS.md, decimal
+ * places): `money`, an amount, as a decision's sentence must name it (I18-2); `all`, every number
+ * and amount, as a file read back or a Check's input must hold it.
+ */
+export type Exact = "money" | "all";
+
+/** The decimal places a value of the Attribute is shown at by a texter keeping `exact`, if any. */
+export function shownPlaces(
+  a: { type: string; config: Record<string, unknown> },
+  exact?: Exact,
+): number | undefined {
+  if (exact === "all" || (exact === "money" && a.type === "currency")) return undefined;
+  const places = a.config.decimal_places;
+  return typeof places === "number" ? places : undefined;
+}
+
+/**
+ * How the engine names each fact in a decision's sentence, by slug: an amount exact with its
+ * currency, and a number at its decimal places. A fact named here by no format is said as it is.
+ */
+export function factFormats(
+  attributes: readonly { slug: string; type: string; config: Record<string, unknown> }[],
+): Record<string, NumberFormat> {
+  const formats: Record<string, NumberFormat> = {};
+  for (const a of attributes) {
+    const places = shownPlaces(a, "money");
+    if (a.type === "currency" && typeof a.config.currency === "string")
+      formats[a.slug] = { currency: a.config.currency };
+    else if (a.type === "number" && places !== undefined)
+      formats[a.slug] = { decimal_places: places };
+  }
+  return formats;
+}
+
+/**
  * How one read turns values into text, its context read once: the name of each Actor and the
  * display name of each Record `values` refers to, as of the read's instant. Every read, notice,
  * emailed page, and Audit package texts its values through it, so a value prints the same in each;
- * a Form field is texted as an Attribute of its type with its options as its configuration.
+ * a Form field is texted as an Attribute of its type with its options as its configuration. A
+ * number or an amount is shown at its Attribute's decimal places but where `exact` keeps it.
  */
 export async function valueTexter(
   tx: Tx,
   values: readonly { type: string; value: unknown }[],
   asOf: Date | null,
+  exact?: Exact,
 ): Promise<(a: { type: string; config: Record<string, unknown> }, value: unknown) => string> {
   const named = (type: string, key: string) =>
     values
@@ -677,12 +723,15 @@ export async function valueTexter(
   const actorIds = named("actor_reference", "actor_id");
   const names = await actorNames(tx, actorIds);
   const records = await recordNames(tx, named("record_reference", "record_id"), asOf);
-  return (a, value) =>
-    valueText(a.type, value, {
+  return (a, value) => {
+    const places = shownPlaces(a, exact);
+    return valueText(a.type, value, {
       options: optionsOf(a.config),
       actorName: (id) => names[id] ?? SOMEONE,
       recordName: records.text,
+      ...(places === undefined ? {} : { decimal_places: places }),
     });
+  };
 }
 
 /**

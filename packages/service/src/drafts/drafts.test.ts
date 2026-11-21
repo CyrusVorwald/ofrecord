@@ -1,7 +1,9 @@
+import { formatNumber } from "@ofrecord/schemas/number-format";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
+import { setDecimalPlaces } from "../testing/decimal-places.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
 
@@ -21,18 +23,19 @@ interface Detail {
   base_version: number | null;
   case_version: number | null;
   stale_changes: string[] | null;
-  fields: { field: string; kind: string; value: unknown; included: boolean }[];
+  fields: { field: string; kind: string; value: unknown; included: boolean; old?: unknown }[];
   provenance: { field: string; spans: { start: number; end: number; by: string }[] }[];
   decision: { effect: string; rule: { layer: string; kind: string } };
 }
 
 describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () => {
   let h: Harness;
+  let objectId: string;
   beforeAll(async () => {
     h = await createHarness();
     // The claims these tests draft need a pool of two: a pool of the approver alone offers none
     // (only-you, wave 7 core-loop).
-    await h.installPurchaseRequest();
+    objectId = (await h.installPurchaseRequest()).objectId;
     await h.grantRole("admin", "Approver");
   });
   afterAll(() => h?.close());
@@ -72,6 +75,31 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
       channel: "mcp:claude-code",
       detail: { permission: { rule: { layer: "builtin" } } },
     });
+  });
+
+  it("shows what a record holds beside a drafted change with its amount exact, whatever decimal places it shows", async () => {
+    await setDecimalPlaces(h, objectId, "amount", 0);
+    try {
+      const started = await h.startPurchase({ amount: "1250.5", vendor: "Exact old" });
+      const drafted = await h.runFull<Drafted>(
+        "update-record",
+        "requester",
+        {
+          record_id: started.case.record_id,
+          values: { vendor: "Written by a model", amount: { amount: "1300", currency: "USD" } },
+        },
+        mcp,
+      );
+      expect(drafted.status).toBe(202);
+      const detail = await h.run<Detail>("get-draft", "requester", {
+        draft_id: drafted.body.draft.id,
+      });
+      expect(detail.fields.find((f) => f.field === "values.amount")?.old).toBe(
+        formatNumber("1250.5", { currency: "USD" }),
+      );
+    } finally {
+      await setDecimalPlaces(h, objectId, "amount", null);
+    }
   });
 
   it("drafts free text, answers a retry with the same Draft, and shows it to its owner alone", async () => {

@@ -573,6 +573,41 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     expect(job.rows[0]?.problems).toEqual([]);
   });
 
+  it("writes values exact whatever decimal places their attributes show, so the import reads them back", async () => {
+    const gauge = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Gauge",
+      plural_name: "Gauges",
+      slug: "gauge-places",
+    });
+    const attribute = (input: Record<string, unknown>) =>
+      h.run<{ id: string }>("create-attribute", "admin", { object_id: gauge.id, ...input });
+    const readings = await attribute({
+      name: "Readings",
+      slug: "readings",
+      type: "number",
+      is_multi_value: true,
+      config: { decimal_places: 0 },
+    });
+    const cost = await attribute({
+      name: "Cost",
+      slug: "cost",
+      type: "currency",
+      config: { currency: "USD", decimal_places: 0 },
+    });
+    await h.run("create-record", "admin", {
+      object_id: gauge.id,
+      values: { readings: [1.25, 3.5], cost: { amount: "80.5", currency: "USD" } },
+    });
+    const made = fileFrom(
+      await h.run<Answer>("export-records", "admin", {
+        object_id: gauge.id,
+        columns: [`attribute:${readings.id}`, `attribute:${cost.id}`],
+      }),
+    );
+    expect(cells(made.csv)[1]?.slice(2, 5)).toEqual(["1.25;3.5", "80.5", "USD"]);
+  });
+
   it("export-records as of an instant inside an archive leaves the archived column out (re-check minor 1)", async () => {
     const crate = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,

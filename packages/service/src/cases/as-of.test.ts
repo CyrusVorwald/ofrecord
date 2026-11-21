@@ -263,6 +263,36 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     expect(atStart.facts.map((f) => f.slug)).toContain("amount");
   });
 
+  it("names an amount exactly in a case's history sentence, whatever decimal places it shows (I18-2)", async () => {
+    const processId = (
+      await h.run<{ case: { process_id: string } }>("get-case", "admin", {
+        project_id: s.projectId,
+        case_id: s.caseId,
+      })
+    ).case.process_id;
+    await h.run("create-attribute", "admin", {
+      process_id: processId,
+      name: "Fee",
+      slug: "fee",
+      type: "currency",
+      config: { currency: "USD", decimal_places: 0 },
+    });
+    const started = await h.startPurchase({ amount: "500", vendor: "Fee Co" });
+    await h.run("set-fact", "requester", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      attribute: "fee",
+      value: { amount: "1250.50", currency: "USD" },
+    });
+    const told = await h.run<{ items: { sentence: string }[] }>("get-case-history", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+    });
+    expect(told.items.map((e) => e.sentence)).toContainEqual(
+      expect.stringContaining("set Fee to 1,250.50 USD"),
+    );
+  });
+
   it("includes a case's own values in the record's history and reads a later close as still active", async () => {
     const processId = (
       await h.run<{ case: { process_id: string; record_id: string } }>("get-case", "admin", {

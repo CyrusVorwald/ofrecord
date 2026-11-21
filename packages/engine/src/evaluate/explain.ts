@@ -10,7 +10,7 @@ import type {
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
-import { groupDigits } from "@ofrecord/schemas/number-format";
+import { formatNumber, groupDigits, type NumberFormat } from "@ofrecord/schemas/number-format";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { localDay } from "../calendar.ts";
 import { dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
@@ -150,6 +150,14 @@ export function conditionWords(
   };
 }
 
+/**
+ * A fact's value in a decision's sentence: a number by the one formatter every surface uses, an
+ * amount exact with its currency and a number at its Attribute's decimal places, as the service
+ * names them (I18-2); any other literal as it renders.
+ */
+const factText = (fact: unknown, format: NumberFormat | undefined) =>
+  typeof fact === "number" ? formatNumber(fact, format) : renderLiteral(fact);
+
 /** Why a Requirement with `appliesWhen` applies or not: the rule, the facts that settle it, and what each table it reads gave. */
 function applicabilitySentence(
   a: RequirementAnalysis,
@@ -177,7 +185,7 @@ function applicabilitySentence(
   const facts = reads.map((slug) => {
     const fact = factOf(state.facts, slug);
     const day = dated(slug) ? dayOf(fact) : undefined;
-    return `${nameOrId(state.names.attributes, slug)} is ${day === undefined ? renderLiteral(fact) : formatDate(new Date(day))}`;
+    return `${nameOrId(state.names.attributes, slug)} is ${day === undefined ? factText(fact, state.names.formats?.[slug]) : formatDate(new Date(day))}`;
   });
   const rules = read.flatMap((t) => ruleSentences(t, state)).join(" ");
   const said = a.applies

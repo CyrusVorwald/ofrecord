@@ -24,6 +24,7 @@ import {
   attributesOfObject,
   attributesOfProcess,
   effectiveValuesOf,
+  factFormats,
   toLiteral,
 } from "../records/values.ts";
 import type { ServiceDefaults } from "../registry/definition.ts";
@@ -613,6 +614,7 @@ export async function engineContext(
   const names: Names = {
     actors: shared.actors,
     attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
+    formats: factFormats(attributes),
     documentTypes: shared.documentTypes,
     documents: documentNames,
     forms: await formNames(tx, projectId, requirements),

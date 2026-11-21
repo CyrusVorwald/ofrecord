@@ -57,7 +57,10 @@ async function valueFields(
   textFields: ReadonlySet<string>,
 ): Promise<Field[]> {
   const recordId = typeof row.input.record_id === "string" ? row.input.record_id : null;
-  const record = recordId ? (await recordsByIds(ctx, [recordId]))[0] : undefined;
+  // Sending a Draft is a decision, so its money is exact (I18-2), as `proposed` is.
+  const record = recordId
+    ? (await recordsByIds(ctx, [recordId], undefined, "money"))[0]
+    : undefined;
   const facts = new Map((record?.facts ?? []).map((f) => [f.slug, f]));
   const proposed = (row.input.values ?? {}) as Record<string, unknown>;
   const values = (effectiveInput(row).values ?? {}) as Record<string, unknown>;

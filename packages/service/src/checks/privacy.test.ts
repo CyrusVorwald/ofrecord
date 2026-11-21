@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { addFile, purchaseWithChecks, quoteTotal, yesNoCheck } from "../testing/checks.ts";
+import { setDecimalPlaces } from "../testing/decimal-places.ts";
 import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
 
 /**
@@ -12,13 +13,14 @@ import { createHarness, type Harness, hasDatabase, type StartedCase } from "../t
 describe.skipIf(!hasDatabase())("what a check sends", () => {
   let h: Harness;
   let processId: string;
+  let objectId: string;
   const model = scriptedModel();
   const planted = "MARK-planted";
   const documentName = "Quote from MARK-docname";
   beforeAll(async () => {
     h = await createHarness();
     h.useModel(model);
-    ({ processId } = await purchaseWithChecks(h, {
+    ({ processId, objectId } = await purchaseWithChecks(h, {
       form: [yesNoCheck("amount-given", [{ field: "amount" }])],
       quote: [yesNoCheck("quote-readable", [{ document: "quote" }])],
       documents: [quoteTotal, yesNoCheck("amount-known", [{ fact: "amount" }])],
@@ -91,6 +93,33 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
     expect(model.calls[3]?.state).toEqual([
       { id: "input-1", source: "fact", label: "Amount", text: "1,250.00 USD", cut: false },
     ]);
+  });
+
+  it("reads an amount exact, whatever decimal places its attribute shows, so a document's total matches it", async () => {
+    await setDecimalPlaces(h, objectId, "amount", 0);
+    try {
+      const started = await h.startPurchase<StartedCase>({ amount: "1250.50", vendor: "Exact" });
+      const { versionId } = await addFile(h, started.case.id, {
+        text: "Total USD 1,250.50",
+        name: "Quote from Exact",
+        projectId: h.organization.projectId,
+      });
+      const before = model.calls.length;
+      await h.run("run-checks", "requester", {
+        project_id: h.organization.projectId,
+        document_version_id: versionId,
+        case_id: started.case.id,
+      });
+      await h.run("run-checks", "requester", {
+        project_id: h.organization.projectId,
+        case_id: started.case.id,
+        requirement_id: "documents",
+      });
+      const known = model.calls.slice(before).find((c) => c.questions[0]?.id === "amount-known");
+      expect(known?.state.map((i) => i.text)).toEqual(["1,250.50 USD"]);
+    } finally {
+      await setDecimalPlaces(h, objectId, "amount", null);
+    }
   });
 
   it("sends a suggestion the reviewer's reason and the candidate's label, and nothing else", async () => {
