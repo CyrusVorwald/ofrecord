@@ -168,6 +168,8 @@ const texterFor = (
       values.map((value) => ({ type: columns[i]?.type ?? "text", value })),
     ),
     asOf,
+    // Exact, so the import reads every value back as it is stored.
+    "all",
   );
 
 /** The file's columns of each Attribute, a header per cell it makes, from a row's values. */

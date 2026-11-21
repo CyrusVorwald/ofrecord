@@ -14,6 +14,7 @@ import type {
   Requirement,
   ReturnAskAbout,
 } from "@ofrecord/schemas";
+import type { NumberFormat } from "@ofrecord/schemas/number-format";
 import type { WorkingCalendar } from "./calendar.ts";
 
 export type Scalar = number | string | boolean;
@@ -123,6 +124,11 @@ export interface Names {
   project?: string;
   /** The Party Records a Requirement's `partyAttribute` names, by id, their display names (2). */
   parties?: Record<string, string>;
+  /**
+   * How a fact of a number or currency Attribute is said, by slug: an amount exact with its
+   * currency, a number at its decimal places (DECISIONS.md, decimal places); absent, as it is.
+   */
+  formats?: Record<string, NumberFormat>;
 }
 
 /**

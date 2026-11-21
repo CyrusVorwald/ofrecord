@@ -48,7 +48,8 @@ export async function caseFactsOf(
       asOf,
     ),
   );
-  const textOf = await valueTexter(tx, helds.flat(), asOf);
+  // Money is exact in a decision's sentence (I18-2), whatever places its Attribute shows.
+  const textOf = await valueTexter(tx, helds.flat(), asOf, "money");
   return helds.map((held) =>
     held.flatMap((f) => {
       const value = textOf(f, f.value);

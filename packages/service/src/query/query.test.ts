@@ -8,6 +8,7 @@ import { isServiceError } from "../errors.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
+import { setDecimalPlaces } from "../testing/decimal-places.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { queryCatalog, queryWhere } from "./index.ts";
 import { filterSentence } from "./words.ts";
@@ -940,6 +941,19 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     );
     expect(none.items).toEqual([]);
     expect(none.next_cursor).toBeNull();
+  });
+
+  it("shows an amount column at its attribute's decimal places, a list being for scanning", async () => {
+    const { objectId } = await h.installPurchaseRequest();
+    await setDecimalPlaces(h, objectId, "amount", 0);
+    try {
+      const started = await h.startPurchase({ amount: "1250.50", vendor: "Columned" });
+      const key = `attribute:${attribute.amount}`;
+      const listed = await list({ columns: [key] });
+      expect(listed.column_values?.[started.case.id]?.[key]).toBe("1,251 USD");
+    } finally {
+      await setDecimalPlaces(h, objectId, "amount", null);
+    }
   });
 });
 

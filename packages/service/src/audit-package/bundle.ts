@@ -666,8 +666,22 @@ function namedValues(
     );
 }
 
-/** Each response with its Form, version, and every field's value as the package prints it. */
-function namedResponses(responseRows: ResponseRows, textOf: Texter) {
+/** The decimal places of the Attribute a form field saves to, named by its slug, when it sets them. */
+function placesOf(attributes: readonly AttributeDef[], slug: string | undefined) {
+  const places = attributes.find((a) => slug !== undefined && a.slug === slug)?.config
+    .decimal_places;
+  return places === undefined ? {} : { decimal_places: places };
+}
+
+/**
+ * Each response with its Form, version, and every field's value as the package prints it: a field
+ * that saves to an Attribute at that Attribute's decimal places, as its history prints it.
+ */
+function namedResponses(
+  responseRows: ResponseRows,
+  attributes: readonly AttributeDef[],
+  textOf: Texter,
+) {
   return responseRows
     .map(({ form_id, form_name, version_number, schema, ...r }) => ({
       ...r,
@@ -677,7 +691,10 @@ function namedResponses(responseRows: ResponseRows, textOf: Texter) {
         slug: f.slug,
         label: f.label,
         value_text: textOf(
-          { type: f.type, config: { options: f.options ?? [] } },
+          {
+            type: f.type,
+            config: { ...placesOf(attributes, f.attribute), options: f.options ?? [] },
+          },
           r.values[f.slug],
         ),
       })),
@@ -918,6 +935,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
       ),
     ],
     asOf,
+    // Money is exact in a compliance record (I18-2), whatever places its Attribute shows.
+    "money",
   );
   const attributeHistory = namedValues(valueRows, attributeById, textOf);
 
@@ -946,7 +965,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     history,
     decisions,
     evidence,
-    form_responses: namedResponses(responseRows, textOf),
+    form_responses: namedResponses(responseRows, attributesAsOf, textOf),
     attributes: attributesAsOf
       .map((a) => ({
         id: a.id,

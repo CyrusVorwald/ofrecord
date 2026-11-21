@@ -191,7 +191,8 @@ interface Entry {
 
 /** Fields or facts by slug, each texted as every surface texts it. */
 export async function bySlug(tx: Tx, source: "form_field" | "fact", entries: Entry[]) {
-  const texter = await valueTexter(tx, entries, null);
+  // Exact, so a rounded value is never a false mismatch against the document.
+  const texter = await valueTexter(tx, entries, null, "all");
   return (slug: string): Found => {
     const e = entries.find((x) => x.slug === slug);
     if (!e) return missing(source, slug);

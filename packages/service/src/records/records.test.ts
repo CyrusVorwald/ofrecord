@@ -878,6 +878,68 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(history.items.filter((v) => v.attribute === "site")).toHaveLength(1);
   });
 
+  it("shows a value at its attribute's decimal places in reads and history, and keeps the value exact", async () => {
+    const gauge = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Gauge",
+      plural_name: "Gauges",
+      slug: "gauge",
+    });
+    const reading = await h.run<{ id: string; config: Record<string, unknown> }>(
+      "create-attribute",
+      "admin",
+      {
+        object_id: gauge.id,
+        name: "Reading",
+        slug: "reading",
+        type: "number",
+        config: { decimal_places: 2 },
+      },
+    );
+    expect(reading.config).toEqual({ decimal_places: 2 });
+    await h.run("create-attribute", "admin", {
+      object_id: gauge.id,
+      name: "Cost",
+      slug: "cost",
+      type: "currency",
+      config: { currency: "USD", decimal_places: 0 },
+    });
+    const made = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: gauge.id,
+      values: { reading: 1250.555, cost: { amount: "1250.50", currency: "USD" } },
+    });
+    type Read = { values: Record<string, unknown>; facts: { slug: string; text: string }[] };
+    const read = async () =>
+      (await h.run<{ items: Read[] }>("get-records-by-ids", "reviewer", { ids: [made.id] }))
+        .items[0];
+    const first = await read();
+    expect(first?.values).toEqual({
+      reading: 1250.555,
+      cost: { amount: "1250.50", currency: "USD" },
+    });
+    expect(first?.facts.map((f) => `${f.slug}: ${f.text}`)).toEqual([
+      "reading: 1,250.56",
+      "cost: 1,251 USD",
+    ]);
+    await h.run("update-attribute", "admin", {
+      attribute_id: reading.id,
+      config: { decimal_places: 0 },
+    });
+    expect((await read())?.facts.find((f) => f.slug === "reading")?.text).toBe("1,251");
+    const history = await h.run<{ items: { attribute: string; text: string }[] }>(
+      "get-record-history",
+      "reviewer",
+      { record_id: made.id },
+    );
+    expect(history.items.map((v) => `${v.attribute}: ${v.text}`).sort()).toEqual([
+      "cost: 1,251 USD",
+      "reading: 1,251",
+    ]);
+    // Clearing the setting is sending the settings without it.
+    await h.run("update-attribute", "admin", { attribute_id: reading.id, config: {} });
+    expect((await read())?.facts.find((f) => f.slug === "reading")?.text).toBe("1,250.555");
+  });
+
   it("reads no record by id in a project where the caller holds no project.read", async () => {
     const ledger = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,

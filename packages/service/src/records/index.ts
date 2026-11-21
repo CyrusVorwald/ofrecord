@@ -50,6 +50,7 @@ import {
   type AttributeDef,
   attributesOfObject,
   definitionIssues,
+  type Exact,
   foreignRecordIssues,
   optionsOf,
   ratingMax,
@@ -205,9 +206,14 @@ async function attributesByObject(
 /**
  * Records with their values, now or at `at`, each with its display name and its values as a person
  * reads them (DECISIONS.md, reads made for a caller carry the sentences a page needs), read with
- * one text context.
+ * one text context, at each Attribute's decimal places but what `exact` keeps exact.
  */
-const withValues = async (ctx: OperationContext, records: RecordColumns[], at: Date | null) => {
+const withValues = async (
+  ctx: OperationContext,
+  records: RecordColumns[],
+  at: Date | null,
+  exact?: Exact,
+) => {
   const byObject = await attributesByObject(ctx, records, at);
   const read = records.map((r) => ({ ...r, attributes: byObject.get(r.object_id) ?? [] }));
   const values = await readRecordValues(ctx.tx, read, at);
@@ -215,6 +221,7 @@ const withValues = async (ctx: OperationContext, records: RecordColumns[], at: D
     ctx.tx,
     read.flatMap((r, i) => r.attributes.map((a) => ({ type: a.type, value: values[i]?.[a.slug] }))),
     at,
+    exact,
   );
   const titles = await recordNames(
     ctx.tx,
@@ -1164,15 +1171,21 @@ const searchRecords = implement(contracts.searchRecords, {
 
 /**
  * Records by id with their values, now or as of an instant, those the caller cannot read left out:
- * `get-records-by-ids`, and the delta's rows (ADR 0011).
+ * `get-records-by-ids`, the delta's rows (ADR 0011), and a Draft's current values, whose money is
+ * `exact`.
  */
-export async function recordsByIds(ctx: OperationContext, ids: readonly string[], asOf?: Date) {
+export async function recordsByIds(
+  ctx: OperationContext,
+  ids: readonly string[],
+  asOf?: Date,
+  exact?: Exact,
+) {
   const items = await rows<RecordColumns>(
     ctx.tx,
     sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...ids])}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
        AND ${madeBy(asOf)} ORDER BY id`,
   );
-  return withValues(ctx, items, asOf ?? null);
+  return withValues(ctx, items, asOf ?? null, exact);
 }
 
 const getRecordsByIds = implement(contracts.getRecordsByIds, {

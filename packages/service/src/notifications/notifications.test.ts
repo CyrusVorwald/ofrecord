@@ -11,11 +11,13 @@ import {
 import type { OutboundEmail } from "@ofrecord/ports";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { heldNoticeKinds } from "@ofrecord/schemas/lists";
+import { formatNumber } from "@ofrecord/schemas/number-format";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { repairProjections } from "../cases/projections.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
+import { setDecimalPlaces } from "../testing/decimal-places.ts";
 import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
 import { noticesOf, type PartyFixture, partyFixture } from "../testing/participants.ts";
 import { sendDigests } from "./digest.ts";
@@ -38,6 +40,7 @@ interface NoticeRow {
 
 describe.skipIf(!hasDatabase())("notifications", () => {
   let h: Harness;
+  let objectId: string;
   /** The Admin acting now. */
   const adminScope = () => ({
     organizationId: h.organization.organizationId,
@@ -46,7 +49,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
   beforeAll(async () => {
     h = await createHarness();
-    await h.installPurchaseRequest();
+    objectId = (await h.installPurchaseRequest()).objectId;
     // These tests read each notice as sent at once, not held for the daily summary.
     await h.noticesAtOnce();
   });
@@ -142,6 +145,22 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.text).toContain(noticeFooter.noReply);
     expect(budget.headers?.["List-Unsubscribe"]).toBeUndefined();
     expect(budget.html).toContain("Northwind Traders");
+  });
+
+  it("names the exact amount in a notice's subject and facts, whatever decimal places its attribute shows (I18-2)", async () => {
+    await setDecimalPlaces(h, objectId, "amount", 0);
+    try {
+      const c = await h.submittedPurchase({ vendor: "Exact Supplies", amount: "1250.5" });
+      await h.drain();
+      const sent = await notices(c.id);
+      const notice = sent.find((n) => n.requirement_id === "budget");
+      const [message] = notice ? messageOf(notice) : [];
+      const exact = formatNumber("1250.5", { currency: "USD" });
+      expect(message?.subject).toBe(`Review: Exact Supplies, ${exact}`);
+      expect(message?.text).toContain(`Amount: ${exact}`);
+    } finally {
+      await setDecimalPlaces(h, objectId, "amount", null);
+    }
   });
 
   it("does not tell the acting Actor about an Assignment their own command opened", async () => {

@@ -26,13 +26,21 @@ const fresh = test("vendor", ["new"]);
 const facts = (amount: Fact, vendor: Fact = null) => ({ amount, vendor });
 
 /** Legal review on a Case with these facts, Vendor named, before Legal review ever opened. */
-function legal(definition: CaseState["definition"], f: Record<string, Fact>) {
+function legal(
+  definition: CaseState["definition"],
+  f: Record<string, Fact>,
+  formats?: CaseState["names"]["formats"],
+) {
   const { legal: _, ...openedAt } = caseWith().openedAt;
   const state = caseWith({
     definition,
     facts: f,
     openedAt,
-    names: { ...names, attributes: { amount: "Amount", vendor: "Vendor", start: "Start" } },
+    names: {
+      ...names,
+      attributes: { amount: "Amount", vendor: "Vendor", start: "Start" },
+      ...(formats ? { formats } : {}),
+    },
   });
   return evaluate(state, new Date("2026-05-02T00:00:00Z")).requirements.find(
     (r) => r.id === "legal",
@@ -86,6 +94,20 @@ describe("applicability composition", () => {
     });
     expect(legal(withTable({}, { not: largeOrNew }), facts(10000, "known"))?.whyRequired).toBe(
       "Legal review applies when Amount is not at least 25,000 and Vendor is not set to new, under Procurement policy. Amount is 10,000 and Vendor is known.",
+    );
+  });
+});
+
+describe("a fact's value in why a requirement applies", () => {
+  it("names an amount exact with its currency, and a number at its decimal places", () => {
+    const definition = withTable({}, largeOrNew);
+    const said = (amount: number, format: { currency?: string; decimal_places?: number }) =>
+      legal(definition, facts(amount, "known"), { amount: format })?.whyRequired;
+    expect(said(10000.5, { currency: "USD" })).toBe(
+      "Legal review does not apply because Amount is 10,000.50 USD and Vendor is known. It applies only when Amount is at least 25,000 or Vendor is new.",
+    );
+    expect(said(10000.45, { decimal_places: 1 })).toBe(
+      "Legal review does not apply because Amount is 10,000.5 and Vendor is known. It applies only when Amount is at least 25,000 or Vendor is new.",
     );
   });
 });

@@ -648,7 +648,8 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       });
       const legal = tried.requirements.find((r) => r.id === "legal");
       expect(legal?.applies).toBe(true);
-      expect(legal?.why).toContain("Amount is 12,000");
+      // An amount exact with its currency's decimals and code (I18-2), through engineContext.
+      expect(legal?.why).toContain("Amount is 12,000.00 USD");
       // Who holds Finance and reads every case.
       expect(tried.requirements.find((r) => r.id === "budget")?.asked).toEqual([
         h.people.reviewer.id,
