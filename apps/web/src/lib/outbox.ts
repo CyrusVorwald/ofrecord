@@ -140,11 +140,17 @@ function settle(slot: AnySlot) {
   answer(slot, busy(slot) ? null : (slot.last ?? null));
 }
 
-function backoff(slot: AnySlot) {
+/** The longest `Retry-After` the outbox waits, as a job's (jobs/retry.ts): an hour. */
+const MAX_RETRY_AFTER_MS = 3_600_000;
+
+/** Tries the slot again after its backoff, or the server's `Retry-After` when that is longer. */
+function backoff(slot: AnySlot, error: unknown) {
   clearTimeout(slot.retry);
   slot.retry = undefined;
   if (!onlineManager.isOnline()) return;
-  const wait = BACKOFF_MS[slot.tries] ?? BACKOFF_LAST_MS;
+  const named =
+    error instanceof ApiError ? Math.min(error.retryAfterMs ?? 0, MAX_RETRY_AFTER_MS) : 0;
+  const wait = Math.max(BACKOFF_MS[slot.tries] ?? BACKOFF_LAST_MS, named);
   slot.tries += 1;
   slot.retry = setTimeout(() => {
     slot.retry = undefined;
@@ -174,7 +180,7 @@ function send(slot: AnySlot, entry: Entry<unknown, unknown>) {
       if (inDoubt(error) || isTransient(error)) {
         if (slot.out?.key === entry.key) slot.out.doubt = inDoubt(error);
         slot.options.failing?.(error);
-        backoff(slot);
+        backoff(slot, error);
         answer(slot, null);
       } else {
         // A refusal is not sent again; anything newer still goes, unless the caller dropped it.

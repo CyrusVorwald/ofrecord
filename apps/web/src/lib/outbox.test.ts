@@ -173,6 +173,44 @@ describe("the outbox", () => {
     expect(sends.at(-1)?.entry.key).not.toBe(away[1]?.key);
   });
 
+  it("waits a Retry-After of at most an hour, as a job does, however long the server names", async () => {
+    const s = slot("limited-long");
+    change(s, "A", 0);
+    await fail(
+      new ApiError(
+        503,
+        { error: { code: "unavailable", message: "x", request_id: null } },
+        undefined,
+        {
+          retryAfterMs: 7_200_000,
+        },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(bodies()).toEqual(["A", "A"]);
+  });
+
+  it("a 429 is not a refusal: the body goes again under its key, no sooner than its Retry-After (quality schemas PR 7)", async () => {
+    const s = slot("limited");
+    change(s, "A", 0);
+    await fail(
+      new ApiError(
+        429,
+        { error: { code: "too_many_requests", message: "x", request_id: null } },
+        undefined,
+        {
+          retryAfterMs: 10_000,
+        },
+      ),
+    );
+    expect(refusals).toEqual([]);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(bodies()).toEqual(["A"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bodies()).toEqual(["A", "A"]);
+    expect(sends[1]?.entry.key).toBe(sends[0]?.entry.key);
+  });
+
   it("waits 1, then 2, then 4 seconds between tries, and a flush starts again at 1", async () => {
     const s = slot("backoff");
     change(s, "A", 0);

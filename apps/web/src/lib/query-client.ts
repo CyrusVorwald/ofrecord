@@ -7,7 +7,7 @@ import {
   QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { retryTransient } from "./api";
+import { retryDelay, retryTransient } from "./api";
 import { isSignedOut, setSessionEnded } from "./session";
 
 // A read a route's loader waits on must never fail because something else let go of it
@@ -71,6 +71,7 @@ export function createQueryClient(): QueryClient {
         // back online reads nothing else again (ADR 0011).
         refetchOnReconnect: false,
         retry: retryTransient,
+        retryDelay,
       },
     },
   });

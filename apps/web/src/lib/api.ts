@@ -66,8 +66,15 @@ export class ApiError extends Error {
    * October; `withServer` in `src/lib/form-check.ts`).
    */
   readonly also: ApiError | undefined;
+  /** How long the server said to wait before the same request, in ms, from its `Retry-After`. */
+  readonly retryAfterMs: number | undefined;
 
-  constructor(status: number, body: Failure, also?: ApiError) {
+  constructor(
+    status: number,
+    body: Failure,
+    also?: ApiError,
+    options: { retryAfterMs?: number | undefined } = {},
+  ) {
     super(body.error.message);
     this.name = "ApiError";
     this.status = status;
@@ -81,6 +88,7 @@ export class ApiError extends Error {
     this.checks = body.checks;
     this.refusedRecords = body.refused_records;
     this.also = also;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 
@@ -326,13 +334,35 @@ async function checkedInDevelopment(name: string, output: unknown) {
   contracts.find((c) => c.name === name)?.output.parse(output);
 }
 
-/** A failure the server or the network may not repeat: the server never reached, or its own fault. Never a refusal. */
+/**
+ * A failure the server or the network may not repeat: the server never reached, its own fault, or
+ * a limit per person (429), which passes once its wait is over. Never a refusal. The server stores
+ * none of them under the request's key, so the same request goes again under it.
+ */
 export const isTransient = (error: unknown): error is ApiError =>
-  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+  error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500);
 
-/** A read, or a write sent again with its key, is tried once more after a transient failure. */
+/** The longest wait worth trying again in place, the Teams adapter's and `waitOnce`'s rule. */
+const SHORT_WAIT_MS = 5000;
+
+/**
+ * Whether trying the same request again soon can help: a transient failure whose wait, if the
+ * server named one, is 5 s or less. A limit's 429 names when it passes, so one without a wait is
+ * not tried in place. Past that the server's sentence says when to try again.
+ */
+export const worthTryingSoon = (error: unknown): error is ApiError =>
+  isTransient(error) &&
+  (error.retryAfterMs === undefined ? error.status !== 429 : error.retryAfterMs <= SHORT_WAIT_MS);
+
+/** A read, or a write sent again with its key, is tried once more after a transient failure with a short wait. */
 export const retryTransient = (failures: number, error: Error) =>
-  failures < 1 && isTransient(error);
+  failures < 1 && worthTryingSoon(error);
+
+/** The wait before that one more try: the server's `Retry-After` when it named one, else TanStack's own. */
+export const retryDelay = (failures: number, error: Error) =>
+  error instanceof ApiError && error.retryAfterMs !== undefined
+    ? error.retryAfterMs
+    : Math.min(1000 * 2 ** failures, 30_000);
 
 /**
  * The streamed requests, the one part of the API outside the operation table: a question asked of
@@ -378,6 +408,15 @@ export async function apiStream(
   throw refusalIn(response, await response.json().catch(() => null));
 }
 
+/**
+ * The wait a `Retry-After` names, in ms: the server sends whole seconds (RFC 9110, 10.2.3), and
+ * anything else, a date among them, is read as no wait.
+ */
+const retryAfterOf = (response: Response) => {
+  const value = response.headers.get("retry-after")?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) * 1000 : undefined;
+};
+
 /** The refusal `response` answered with `body`, or `unreadable` for a body that is none. */
 const refusalIn = (response: Response, body: unknown) => {
   const failure = body as Partial<ApiErrorBody> | null;
@@ -392,6 +431,8 @@ const refusalIn = (response: Response, body: unknown) => {
             request_id: response.headers.get("x-request-id"),
           },
         },
+    undefined,
+    { retryAfterMs: retryAfterOf(response) },
   );
 };
 

@@ -5,13 +5,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { textLink } from "@/components/tab-link";
-import { ApiError, isTransient } from "@/lib/api";
+import { ApiError, isTransient, worthTryingSoon } from "@/lib/api";
 import { useAnswer } from "@/lib/form-answer";
 import { useAfter } from "@/lib/pending";
 import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
-const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
+const readersOwn =
+  "refused invalid not_permitted not_signed_in in_flight conflict too_many_requests".split(" ");
+
+/**
+ * Whether a failed read offers Try again: any transient failure but a limit's 429 that names no
+ * wait, or one past 5 s, which a press at once would only meet again (`worthTryingSoon`). A 503
+ * keeps it whatever it names: the press is the reader's choice, and only the automatic retry waits.
+ */
+const offersTryAgain = (error: unknown) =>
+  isTransient(error) && (error.status !== 429 || worthTryingSoon(error));
 
 /** When each part's placeholder first showed, by what it loads, and when it last left the page. */
 const starts = new Map<string, { at: number; left?: number }>();
@@ -131,9 +140,10 @@ export function ErrorLines({ error: shown, children }: { error: unknown; childre
 /**
  * A page's read that failed, in place of its content. Its heading is the page's when `level` is
  * 1, else it sits under the page's own, and at 3 under a section's own heading, as a pane's. Where
- * trying again can help, a failure of the network or the server's own, `retry` puts a Try again
- * button under it, as Slack offers Resend only when a resend can work; it reads "Trying again"
- * while the read is out.
+ * trying again can help, a failure of the network or the server's own, or a limit whose wait is 5 s
+ * or less, `retry` puts a Try again button under it, as Slack offers Resend only when a resend can
+ * work; a limit with no wait or a longer one shows only the server's sentence, which says when. It
+ * reads "Trying again" while the read is out.
  */
 export function LoadError({
   what,
@@ -162,7 +172,7 @@ export function LoadError({
     <div className={cn("flex flex-col items-start gap-2 px-4 py-6 md:px-8", className)}>
       <Heading className="text-sm font-medium">{what} could not be loaded</Heading>
       <ErrorMessage error={error} />
-      {retry && isTransient(error) && (
+      {retry && offersTryAgain(error) && (
         <Button variant="outline" size="sm" touch disabled={trying} onClick={again}>
           {trying ? "Trying again" : "Try again"}
         </Button>

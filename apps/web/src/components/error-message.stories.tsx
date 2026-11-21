@@ -163,6 +163,101 @@ export const NoTryAgainForARefusal: StoryObj = {
   },
 };
 
+/** A limit's 429 (quality schemas PR 7): the reader's own pace, so there is nothing to report. */
+const limited = (retryAfterMs: number) =>
+  new ApiError(
+    429,
+    {
+      error: {
+        code: "too_many_requests",
+        message:
+          "Sentinel lists are being exported faster than OfRecord builds them. Try again in a minute.",
+        request_id: "0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3e",
+      },
+    },
+    undefined,
+    { retryAfterMs },
+  );
+
+/**
+ * A 503 offers Try again whatever wait it names: a press is the reader's own choice, and only the
+ * automatic retry waits for a short Retry-After.
+ */
+export const TryAgainAfterALongUnavailable: StoryObj = {
+  name: "Try again after a long unavailable",
+  render: () => (
+    <LoadError
+      what="The cases"
+      error={
+        new ApiError(
+          503,
+          {
+            error: {
+              code: "unavailable",
+              message: "Sentinel the document source is not available.",
+              request_id: null,
+            },
+          },
+          undefined,
+          { retryAfterMs: 120_000 },
+        )
+      }
+      retry={() => {}}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
+  },
+};
+
+/** A limit that names no wait would refuse a press at once again, so it offers none. */
+export const NoTryAgainForALimitWithoutAWait: StoryObj = {
+  name: "No Try again for a limit without a wait",
+  render: () => (
+    <LoadError
+      what="The answers"
+      error={
+        new ApiError(429, {
+          error: {
+            code: "too_many_requests",
+            message: "Sentinel three answers are already being worked for you.",
+            request_id: null,
+          },
+        })
+      }
+      retry={() => {}}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Sentinel three answers/)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/** A limit whose wait is 5 s or less offers Try again, as a server's own failure does. */
+export const TryAgainAfterAShortLimit: StoryObj = {
+  name: "Try again after a short limit",
+  render: () => <LoadError what="The cases" error={limited(2_000)} retry={() => {}} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(canvas.getByRole("alert")).not.toHaveTextContent("Reference");
+  },
+};
+
+/**
+ * Past 5 s, a press at once would meet the same limit, so only the server's sentence shows, which
+ * says when to try again, as Linear waits out a rate limit rather than retrying into it.
+ */
+export const NoTryAgainForALongLimit: StoryObj = {
+  name: "No Try again for a long limit",
+  render: () => <LoadError what="The cases" error={limited(48_000)} retry={() => {}} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Try again in a minute\./)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getByRole("alert")).not.toHaveTextContent("Reference");
+  },
+};
+
 /** The placeholder in `canvas`, once its height is checked to be `height`. */
 async function placeholderOf(canvas: HTMLElement, height: number) {
   const box = canvas.querySelector<HTMLElement>("[aria-busy=true]");

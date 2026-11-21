@@ -8,7 +8,17 @@ import {
   json,
   PROJECT_ID as projectId,
 } from "../testing/fixtures";
-import { ApiError, answerOf, apiFetch, apiStream, streams, withServer } from "./api";
+import {
+  ApiError,
+  answerOf,
+  apiFetch,
+  apiStream,
+  isTransient,
+  retryDelay,
+  retryTransient,
+  streams,
+  withServer,
+} from "./api";
 import { watchConnectivity } from "./online";
 
 function answer(response: Response | Error) {
@@ -157,6 +167,18 @@ describe("apiFetch", () => {
       code: "unreadable",
       requestId: "req-9",
     });
+  });
+
+  it("reads Retry-After, in seconds, as the wait in ms, and none where it is absent", async () => {
+    const limited = failure("too_many_requests", "Try again in a minute.");
+    answer(json(429, limited, { "retry-after": "49" }));
+    await expect(
+      apiFetch("get-case", { project_id: projectId, case_id: caseId }),
+    ).rejects.toMatchObject({ status: 429, code: "too_many_requests", retryAfterMs: 49_000 });
+    answer(json(503, failure("unavailable", "Away.")));
+    await expect(
+      apiFetch("get-case", { project_id: projectId, case_id: caseId }),
+    ).rejects.toMatchObject({ status: 503, retryAfterMs: undefined });
   });
 
   it("reads a network failure as status 0, code network", async () => {
@@ -331,5 +353,30 @@ describe("apiStream", () => {
     } finally {
       stop();
     }
+  });
+});
+
+/** A limit's 429 and a 503 with a long wait are not tried again in place (quality schemas PR 7). */
+describe("trying again after a transient failure", () => {
+  const refusal = (status: number, code: string, retryAfterMs?: number) =>
+    new ApiError(status, failure(code, "Wait.") as never, undefined, { retryAfterMs });
+
+  it("counts a 429 as transient, as a 503 is: the server stored nothing under the key", () => {
+    expect(isTransient(refusal(429, "too_many_requests"))).toBe(true);
+    expect(isTransient(refusal(409, "conflict"))).toBe(false);
+  });
+
+  it("tries again in place only when the wait is 5 s or less, a 429 and a 503 alike", () => {
+    expect(retryTransient(0, refusal(429, "too_many_requests", 2_000))).toBe(true);
+    expect(retryTransient(0, refusal(429, "too_many_requests", 60_000))).toBe(false);
+    expect(retryTransient(0, refusal(429, "too_many_requests"))).toBe(false);
+    expect(retryTransient(0, refusal(503, "unavailable", 120_000))).toBe(false);
+    expect(retryTransient(0, refusal(503, "unavailable"))).toBe(true);
+    expect(retryTransient(1, refusal(503, "unavailable", 1_000))).toBe(false);
+  });
+
+  it("waits the server's Retry-After before that one more try, else a second", () => {
+    expect(retryDelay(0, refusal(429, "too_many_requests", 2_000))).toBe(2_000);
+    expect(retryDelay(0, refusal(503, "unavailable"))).toBe(1_000);
   });
 });
