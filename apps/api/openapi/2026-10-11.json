@@ -175,6 +175,34 @@
           }
         }
       },
+      "TooManyRequests": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "The caller sent too many of these in a short time, or has too many running at once (`too_many_requests`). `Retry-After`, when present, is the number of seconds to wait.",
+        "headers": {
+          "OfRecord-Api-Version": {
+            "$ref": "#/components/headers/OfRecord-Api-Version"
+          },
+          "OfRecord-Release": {
+            "$ref": "#/components/headers/OfRecord-Release"
+          },
+          "Retry-After": {
+            "description": "The number of seconds to wait before the same request, when the wait is known.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          }
+        }
+      },
       "Unavailable": {
         "content": {
           "application/json": {
@@ -183,13 +211,20 @@
             }
           }
         },
-        "description": "A service this needs is not available. Try again later.",
+        "description": "A service this needs is not available. Try again later. `Retry-After`, when present, is the number of seconds to wait.",
         "headers": {
           "OfRecord-Api-Version": {
             "$ref": "#/components/headers/OfRecord-Api-Version"
           },
           "OfRecord-Release": {
             "$ref": "#/components/headers/OfRecord-Release"
+          },
+          "Retry-After": {
+            "description": "The number of seconds to wait before the same request, when the wait is known.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
           },
           "X-Request-Id": {
             "$ref": "#/components/headers/X-Request-Id"
@@ -5550,6 +5585,7 @@
                   "refused",
                   "too_large",
                   "unsupported_media_type",
+                  "too_many_requests",
                   "request_failed",
                   "unavailable",
                   "internal",
@@ -7451,6 +7487,7 @@
                   "refused",
                   "too_large",
                   "unsupported_media_type",
+                  "too_many_requests",
                   "request_failed",
                   "unavailable",
                   "internal",
@@ -12146,6 +12183,7 @@
                   "refused",
                   "too_large",
                   "unsupported_media_type",
+                  "too_many_requests",
                   "request_failed",
                   "unavailable",
                   "internal",
@@ -19301,6 +19339,7 @@
                   "refused",
                   "too_large",
                   "unsupported_media_type",
+                  "too_many_requests",
                   "request_failed",
                   "unavailable",
                   "internal",
@@ -25750,8 +25789,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "The snapshot keeps the history of its rewrites, each with the commit on main it was made from; seeded from git with the quality sweep's contract rewrites, #304, #305, #306, #311, #312, #325 and #327",
-      "date": "2026-11-17",
+      "reason": "PR 7 of the schemas lane: too_many_requests (429) for the per-person limits (the assistant's turns, engine reads, dry runs, list exports, import plans, and a draft that sends one), with Retry-After when the wait is known; a 503 sends Retry-After only when the wait is known",
+      "date": "2026-11-21",
       "history": [
         {
           "reason": "PR 1a of the schemas lane: lower-case ids in stored keys (B-7), the burn-up key opened_and_closed (B-12), update-draft without provenance (A-4)",
@@ -27539,6 +27578,11 @@
           "reason": "The snapshot keeps the history of its rewrites, each with the commit on main it was made from; seeded from git with the quality sweep's contract rewrites, #304, #305, #306, #311, #312, #325 and #327",
           "date": "2026-11-17",
           "commit": "fa25ee524"
+        },
+        {
+          "reason": "PR 7 of the schemas lane: too_many_requests (429) for the per-person limits (the assistant's turns, engine reads, dry runs, list exports, import plans, and a draft that sends one), with Retry-After when the wait is known; a 503 sends Retry-After only when the wait is known",
+          "date": "2026-11-21",
+          "commit": "369ca9d9c"
         }
       ]
     }
@@ -28804,6 +28848,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -29071,6 +29118,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -35672,7 +35722,7 @@
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`). Or three answers are already being worked for the caller (`conflict`): wait for one to finish.",
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -35714,6 +35764,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -40595,6 +40648,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -42029,6 +42085,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -42398,6 +42457,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -43763,6 +43825,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -43976,6 +44041,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -44328,6 +44396,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -44562,6 +44633,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -45377,6 +45451,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -51332,6 +51409,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -51570,6 +51650,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -53413,6 +53496,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -54016,6 +54102,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -55892,6 +55981,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -57847,6 +57939,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -58225,6 +58320,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -58860,6 +58958,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -59470,6 +59571,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -59805,6 +59909,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -61754,6 +61861,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -65167,7 +65277,7 @@
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`). Or three answers are already being worked for the caller (`conflict`): wait for one to finish.",
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -65209,6 +65319,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -77920,6 +78033,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -82616,6 +82732,9 @@
           "415": {
             "$ref": "#/components/responses/NotJson"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -83504,6 +83623,9 @@
           "415": {
             "$ref": "#/components/responses/NotJson"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -84099,6 +84221,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -84509,6 +84634,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -87312,6 +87440,9 @@
           "415": {
             "$ref": "#/components/responses/NotJson"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -88648,6 +88779,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -93497,6 +93631,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -94065,6 +94202,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -94513,6 +94653,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -95513,6 +95656,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -96059,6 +96205,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -96282,6 +96431,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
@@ -97564,6 +97716,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -97779,6 +97934,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
           }
@@ -97990,6 +98148,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
