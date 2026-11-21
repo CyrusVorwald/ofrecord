@@ -229,7 +229,7 @@ A dry run leaves no row, so it could probe what a write would refuse (a taken na
 
 - Only writes whose contract says `dryRun`, whose whole effect is rows in their own transaction: nothing with outside work (`prepare`: a provider's revoke, a paid model call, a one-time code's exchange, a fetch of an outside URL), no storage or signed link (`download-export` would hand out a link with no audit row), no recorded read, nothing `ownPagesOnly`. A registry test refuses the flag on any of these.
 - The gateway's refusals run first for an outside client or an App; no Draft is held.
-- Each person may send 60 a minute; past that, 503 until the minute ends.
+- Each person may send 60 a minute; past that, 429, with `Retry-After` saying when the minute ends.
 - A dry run reveals nothing the same write sent for real would not.
 
 ## Application audit log
