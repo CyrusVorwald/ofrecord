@@ -890,7 +890,7 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 
 **I18-1. Dates and times** come only from `src/lib/format.ts`: a written month, never 10/06/2026, which an American and a European read as different days; the reader's zone, named where a time is exact; deadlines in the calendar's zone (client-architecture.md, Read path).
 
-**I18-2. Money** is shown with its currency's code or sign and its minor units from `Intl.NumberFormat`, in tabular figures, right-aligned in tables, never rounded for display in a decision's sentence. Amounts are never stored or compared as floating point.
+**I18-2. Money** is shown with its currency's code or sign and its minor units from ISO 4217 (`minorUnits` in `@ofrecord/schemas/currency`, formatted by hand by `formatNumber` so every host prints the same bytes), in tabular figures, right-aligned in tables, never rounded for display in a decision's sentence. Amounts are never stored or compared as floating point.
 
 **I18-3. Layouts survive longer words.** The product is English only today (`lang="en"`), but a label 40% longer (German runs about a third longer than English) must not clip a button, break a row or overflow a popover. A pseudo-locale story (every string padded by 40%) runs on the shell, a case, the decision and the settings forms. Sentences are whole strings from the engine or the client's fixed sentences, never assembled from fragments.
 - *Check:* story (the padded locale: no element's `scrollWidth` above its `clientWidth` among buttons and headings). *Enforced by:* story.
