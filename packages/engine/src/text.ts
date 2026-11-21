@@ -1,5 +1,6 @@
 import type { Applicability, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 import { clockText } from "@ofrecord/schemas/clock";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { wallTime } from "@ofrecord/schemas/wall-time";
 import { addCalendar, isDateLiteral, parseDay } from "./dates.ts";
@@ -174,23 +175,6 @@ export function formatOffset(ms: number): string {
   const total = Math.floor(Math.max(0, ms) / 1000);
   const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
   return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
-}
-
-/**
- * "30,000.00", "-1,234,567.5": a decimal numeral with its whole part grouped in threes by commas.
- * Formatted by hand, not by a locale, so every host prints the same bytes; the fraction stays as
- * written. Anything that is not a plain numeral, such as an exponent, comes back as it is. One pass
- * over the digits: the first group takes what is left over from threes, and each group after it
- * takes three, so any length prints in linear time.
- */
-export function groupDigits(numeral: string): string {
-  const m = /^(-?)(\d+)(\.\d+)?$/.exec(numeral);
-  if (!m) return numeral;
-  const whole = m[2] as string;
-  const first = whole.length % 3 || 3;
-  const groups = [whole.slice(0, first)];
-  for (let i = first; i < whole.length; i += 3) groups.push(whole.slice(i, i + 3));
-  return `${m[1]}${groups.join(",")}${m[3] ?? ""}`;
 }
 
 export function renderLiteral(value: unknown): string {

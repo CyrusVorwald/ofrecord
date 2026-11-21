@@ -1,8 +1,9 @@
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import { checksOf } from "./checks.ts";
 import { evaluate } from "./evaluate/index.ts";
 import type { CaseState } from "./state.ts";
 import { isWorkable } from "./status.ts";
-import { count, groupDigits } from "./text.ts";
+import { count } from "./text.ts";
 
 /** "4 of 4 requirements apply. Nothing was saved or sent." */
 export const tryOutSummary = (applying: number, total: number): string =>

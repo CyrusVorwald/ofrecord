@@ -4,7 +4,6 @@ import {
   type Fact,
   formatDate,
   formatDateTime,
-  groupDigits,
   type Scalar,
   SOMEONE,
 } from "@ofrecord/engine";
@@ -17,6 +16,7 @@ import {
 } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { type AttributeTypeName, addressParts } from "@ofrecord/schemas/lists";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 import {
   attributeProblem,
   checkAttributeValue,
@@ -283,6 +283,7 @@ const settingWords: Record<keyof typeof configKeyTypes, string> = {
   max: "maximum",
   currency: "currency",
   object_id: "object",
+  decimal_places: "decimal places",
 };
 
 /**

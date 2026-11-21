@@ -1,6 +1,7 @@
-import { count, groupDigits } from "@ofrecord/engine";
+import { count } from "@ofrecord/engine";
 import { IMPORT_COLUMNS_MAX, IMPORT_ROWS_MAX } from "@ofrecord/schemas/contracts/imports";
 import { unguarded } from "@ofrecord/schemas/csv";
+import { groupDigits } from "@ofrecord/schemas/number-format";
 
 /**
  * A spreadsheet's text read as CSV (RFC 4180, wave 7, OR-7): fields split by commas, a field in

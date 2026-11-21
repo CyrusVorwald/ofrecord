@@ -1280,6 +1280,10 @@
                 "description": "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
                 "type": "string"
               },
+              "decimal_places": {
+                "description": "A number's or currency's decimal places as shown, a whole number from 0 to 4; a number as typed and a currency at its minor units when not set. Stored values are never rounded.",
+                "type": "number"
+              },
               "max": {
                 "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
                 "type": "integer"
@@ -25750,7 +25754,7 @@
               "unpin-view": "Removes a view's tab from its page; the view stays.",
               "unsnooze-inbox": "Shows the caller's snoozed inbox groups again now, at the top.",
               "unsubscribe-view": "Ends the caller's subscription to a view.",
-              "update-attribute": "Changes an attribute's name, requiredness, uniqueness, default, or options.",
+              "update-attribute": "Changes an attribute's name, requiredness, uniqueness, default, or settings.",
               "update-comment": "Changes the caller's own comment to a new body in markdown; every earlier body is kept, and an unchanged body changes nothing.",
               "update-document": "Renames a document.",
               "update-my-preferences": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark.",
@@ -26824,6 +26828,12 @@
                         "pattern": "^[A-Z]{3}$",
                         "type": "string"
                       },
+                      "decimal_places": {
+                        "description": "A number's or currency's decimal places as shown, a whole number from 0 to 4; a number as typed and a currency at its minor units when not set. Stored values are never rounded.",
+                        "maximum": 4,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "max": {
                         "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
                         "maximum": 10,
@@ -27082,7 +27092,7 @@
     },
     "/api/v1/attributes/{attribute_id}": {
       "patch": {
-        "description": "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
+        "description": "Changes an attribute's name, requiredness, uniqueness, default, or settings. Its settings are replaced whole, so a key left out, such as decimal places, is cleared. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
         "operationId": "update-attribute",
         "parameters": [
           {
@@ -27134,6 +27144,12 @@
                         "description": "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
                         "pattern": "^[A-Z]{3}$",
                         "type": "string"
+                      },
+                      "decimal_places": {
+                        "description": "A number's or currency's decimal places as shown, a whole number from 0 to 4; a number as typed and a currency at its minor units when not set. Stored values are never rounded.",
+                        "maximum": 4,
+                        "minimum": 0,
+                        "type": "integer"
                       },
                       "max": {
                         "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",

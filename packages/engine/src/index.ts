@@ -123,7 +123,6 @@ export {
   formatDateTime,
   formatInstant,
   formatOffset,
-  groupDigits,
   humanizeKey,
   joinNames,
   plainDue,

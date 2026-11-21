@@ -112,12 +112,17 @@ export const ratingMax = (config: Record<string, unknown>) =>
 /** Why a rating's maximum is refused, by a request and by the service alike. */
 export const RATING_MAX_PROBLEM = "The maximum is a whole number from 1 to 10.";
 
+/** Why decimal places are refused, by a request and by the service alike. */
+export const DECIMAL_PLACES_PROBLEM = "Decimal places are a whole number from 0 to 4.";
+
 /** What each key of an Attribute's settings says, and the types that take it. */
 const configKeyWords = {
   options: "A select's or multi-select's options, each by id and label; required for those types.",
   max: "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
   currency: "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
   object_id: "A record reference's Object, by id; required, and set when it is made.",
+  decimal_places:
+    "A number's or currency's decimal places as shown, a whole number from 0 to 4; a number as typed and a currency at its minor units when not set. Stored values are never rounded.",
 };
 
 /** The types that take each key of an Attribute's settings; any other type refuses it. */
@@ -126,6 +131,7 @@ export const configKeyTypes: Record<keyof typeof configKeyWords, readonly Attrib
   max: ["rating"],
   currency: ["currency"],
   object_id: ["record_reference"],
+  decimal_places: ["number", "currency"],
 };
 
 /**
@@ -144,6 +150,12 @@ export const AttributeConfig = z.strictObject({
     .meta({ description: configKeyWords.max }),
   currency: currencyCode.optional().meta({ description: configKeyWords.currency }),
   object_id: rowId.optional().meta({ description: configKeyWords.object_id }),
+  decimal_places: z
+    .int({ error: DECIMAL_PLACES_PROBLEM })
+    .min(0, DECIMAL_PLACES_PROBLEM)
+    .max(4, DECIMAL_PLACES_PROBLEM)
+    .optional()
+    .meta({ description: configKeyWords.decimal_places }),
 });
 
 /**
@@ -156,6 +168,8 @@ export const StoredAttributeConfig = z.object({
   max: z.int().optional().meta({ description: configKeyWords.max }),
   currency: z.string().optional().meta({ description: configKeyWords.currency }),
   object_id: z.string().optional().meta({ description: configKeyWords.object_id }),
+  // Any number, so a stored 1.5 fails no read; a reader ignores places outside 0 to 4.
+  decimal_places: z.number().optional().meta({ description: configKeyWords.decimal_places }),
 });
 
 /** A value's parts the data model names (docs/data-model.md, Attribute types), since values are kept for good. */

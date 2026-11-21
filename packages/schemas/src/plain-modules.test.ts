@@ -22,6 +22,7 @@ const plain: Record<string, readonly string[]> = {
   insights: [],
   limits: [],
   lists: [],
+  "number-format": [],
   operations: [],
   order: [],
   "operation-text": [],
