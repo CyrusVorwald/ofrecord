@@ -109,6 +109,18 @@ describe("useCommand", () => {
     expect(keyOf(2)).not.toBe(keyOf(0));
   });
 
+  it("keeps the key after a limit's 429, which the server stores under no key", async () => {
+    answers(
+      json(429, failure("too_many_requests", "Try again in a minute."), { "retry-after": "60" }),
+      json(200, commandResult(caseDetail())),
+    );
+    const result = command();
+    await send(result);
+    expect(result.current.error).toMatchObject({ code: "too_many_requests" });
+    await send(result);
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
   it("keeps the key when only the version sent changes, and sends the new version", async () => {
     answers(new TypeError("Failed to fetch"), new TypeError("Failed to fetch"));
     const { result, rerender } = mount();

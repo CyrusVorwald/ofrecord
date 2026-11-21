@@ -2,7 +2,7 @@ import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import { notifyManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { DraftDetail } from "./act-drafts";
-import { ApiError, apiFetch, type Input } from "./api";
+import { ApiError, apiFetch, type Input, isTransient } from "./api";
 import {
   type Body,
   type CommandRequest,
@@ -167,7 +167,11 @@ export function useDecideOrDraft(
       if (error instanceof ApiError && !keepRefused.has(error)) onRefused(error, input);
       // Every answer the server stored ends the press, as `useCommand`'s key ends.
       if (!(error instanceof ApiError) || error.code === "network") return;
-      if (error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable")
+      if (
+        !isTransient(error as unknown) &&
+        error.code !== "in_flight" &&
+        error.code !== "unreadable"
+      )
         pressed.current = null;
     },
     onSuccess: async (sent) => {

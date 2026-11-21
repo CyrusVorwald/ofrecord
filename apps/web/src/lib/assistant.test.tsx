@@ -79,8 +79,8 @@ describe("what the live region says once a followed turn ended", () => {
     expect(
       endingSaid({
         kind: "error",
-        error: new ApiError(409, {
-          error: { code: "conflict", message: "Wait.", request_id: null },
+        error: new ApiError(429, {
+          error: { code: "too_many_requests", message: "Wait.", request_id: null },
         }),
       }),
     ).toBe("The assistant could not answer");

@@ -240,6 +240,20 @@ describe("useRoundKey (f-6)", () => {
     expect(new Set(tries.map((t) => t.id)).size).toBe(1);
   });
 
+  it("keeps the round after a limit's 429, and does not send it again in place past a 5 s wait", async () => {
+    const limited = () =>
+      json(429, failure("too_many_requests", "Try again in a minute."), { "retry-after": "60" });
+    answers(limited(), marked());
+    const result = round();
+    const first = await press(result);
+    expect((first.error as ApiError).code).toBe("too_many_requests");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const second = await press(result);
+    expect(second.error).toBeUndefined();
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(second.id).toBe(first.id);
+  });
+
   it("ends the round on a success and on a refusal", async () => {
     answers(marked(), json(400, failure("invalid", "Sentinel refused.")), marked());
     const result = round();

@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
-import { ApiError, apiFetch, type Input, type Output } from "./api";
+import { ApiError, apiFetch, type Input, isTransient, type Output } from "./api";
 import { writeCaseDetail } from "./case";
 import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
@@ -227,10 +227,14 @@ export function useCommand<N extends CommandName>(
       // is, since nothing else on the screen can say it (Write paths).
       if (!shown.current) say(refusedSentence(error));
       // Every answer the server stored ends the key, so the next press is judged afresh; it stores
-      // none for a network or server failure, a request still in flight, or an answer the app
-      // cannot read.
+      // none for a network or server failure, a limit's 429, a request still in flight, or an
+      // answer the app cannot read.
       if (!(error instanceof ApiError) || error.code === "network") return;
-      if (error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable")
+      if (
+        !isTransient(error as unknown) &&
+        error.code !== "in_flight" &&
+        error.code !== "unreadable"
+      )
         armed.current = null;
     },
   });

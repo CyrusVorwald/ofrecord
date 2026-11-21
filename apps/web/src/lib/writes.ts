@@ -17,6 +17,7 @@ import {
   isTransient,
   type Output,
   refuseInvalid,
+  retryDelay,
   retryTransient,
 } from "./api";
 import { useAnswer } from "./form-answer";
@@ -352,6 +353,7 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       return output;
     },
     retry: retryTransient,
+    retryDelay,
     // A request its contract refuses is refused before it is painted (owner, 24 October).
     onMutate: async ({ input, problems }: Sent<Input<N>>): Promise<Applied> => {
       if (!store) return unapplied();
@@ -446,7 +448,7 @@ const mismatched = () =>
  * Whether a round goes on under its key after `error`: the server may have done the write, or
  * never heard it, so a press again replays it rather than making a second. A dropped connection or
  * a failure of the server's (a 5xx, after which it lets the key go, or a proxy's after the app
- * committed), the first send still in flight, a success whose answer could not be read, and
+ * committed), a limit's 429, which the server stores under no key, the first send still in flight, a success whose answer could not be read, and
  * anything that is no answer at all (a bug, an abort).
  */
 const keepsRound = (error: unknown) =>
@@ -558,6 +560,7 @@ export async function sendWrite<N extends OperationName>(
       return sent.output;
     },
     retry: retryTransient,
+    retryDelay,
   });
   try {
     const output = await mutation.execute(undefined);
