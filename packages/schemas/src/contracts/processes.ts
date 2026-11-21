@@ -167,6 +167,7 @@ export const checkProcess = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/process-check",
+  limited: true,
   input: z.strictObject({
     project_id: rowId,
     object_id: rowId,
@@ -428,6 +429,7 @@ export const replayProcess = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/processes/{process_id}/replay",
+  limited: true,
   input: z.strictObject({
     project_id: rowId,
     process_id: rowId,
@@ -446,6 +448,7 @@ export const tryProcess = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/process-try",
+  limited: true,
   input: z.strictObject({
     project_id: rowId,
     object_id: rowId,

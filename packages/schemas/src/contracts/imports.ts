@@ -257,6 +257,7 @@ export const createImport = contract({
   tier: 2,
   method: "POST",
   path: "/imports",
+  limited: true,
   input: z.strictObject({
     object_id: rowId,
     file_name: z.string().trim().min(1).max(255),
@@ -284,6 +285,7 @@ export const mapImport = contract({
   tier: 2,
   method: "PATCH",
   path: "/imports/{import_id}",
+  limited: true,
   input: z.strictObject({
     import_id: rowId,
     /**
@@ -324,6 +326,7 @@ export const applyImport = contract({
   tier: 2,
   method: "POST",
   path: "/imports/{import_id}/apply",
+  limited: true,
   input: z.strictObject({
     import_id: rowId,
     /**
@@ -384,6 +387,7 @@ export const reviewImport = contract({
   tier: 2,
   method: "POST",
   path: "/imports/{import_id}/values",
+  limited: true,
   input: z.strictObject({
     import_id: rowId,
     column: z.int().min(0),

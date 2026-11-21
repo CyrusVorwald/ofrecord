@@ -7,7 +7,7 @@ import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { liveConnections } from "../connections/grants.ts";
 import { CONTEXT_PURPOSE, checkAccountNeeded, connectable } from "../context/access.ts";
-import { invalid, refused, ServiceError } from "../errors.ts";
+import { invalid, refused, ServiceError, unavailable } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import {
   idKey,
@@ -172,7 +172,10 @@ function platformRefusal(error: unknown): never {
       code: "teams-blocked-by-policy",
       message: "Your organization's Teams policy blocks transcripts.",
     });
-  throw new ServiceError("unavailable", "Microsoft Teams could not be reached. Try again shortly.");
+  throw unavailable(
+    "Microsoft Teams could not be reached. Try again shortly.",
+    isPortError(error) ? error.retryAfterMs : undefined,
+  );
 }
 
 /** Each invited person: a Member or External Participant by address, else someone outside. */

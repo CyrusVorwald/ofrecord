@@ -379,9 +379,9 @@ async function admitted(
 }
 
 /**
- * Settles a claim after a failure. An answer that would differ on a retry (a port that is away) is
- * not stored. Cleanup never hides the cause: a claim it leaves behind is retaken after
- * IN_FLIGHT_TAKEOVER_MS.
+ * Settles a claim after a failure. An answer that would differ on a retry (a port that is away, or
+ * a limit the caller will be under again shortly) is not stored. Cleanup never hides the cause: a
+ * claim it leaves behind is retaken after IN_FLIGHT_TAKEOVER_MS.
  */
 async function settleClaim(
   executor: Executor,
@@ -389,7 +389,7 @@ async function settleClaim(
   claim: string,
   error: unknown,
 ): Promise<void> {
-  if (isServiceError(error) && error.status < 500) {
+  if (isServiceError(error) && error.status < 500 && error.code !== "too_many_requests") {
     await withSession(executor.db, caller.session, (tx) =>
       completeKey(tx, claim, { status: error.status, body: toStored(error) }),
     ).catch(() => {});

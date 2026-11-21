@@ -4,8 +4,8 @@ import { ServiceError } from "../errors.ts";
 /** The longest a provider's `Retry-After` may hold a job back; a longer wait is held to it, the backoff's own cap. */
 const MAX_WAIT_MS = 3_600_000;
 
-/** A service refusal that a later try can clear: a write that raced another, or a request still in flight. */
-const CLEARS_LATER = new Set(["conflict", "in_flight"]);
+/** A service refusal that a later try can clear: a write that raced another, a request still in flight, or a limit. */
+const CLEARS_LATER = new Set(["conflict", "in_flight", "too_many_requests"]);
 
 /**
  * What a failed attempt means for the next (ADR 0006, section 1, Retries): `final` when trying again

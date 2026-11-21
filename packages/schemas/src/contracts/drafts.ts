@@ -191,6 +191,8 @@ export const sendDraft = contract({
   ownPagesOnly: true,
   method: "POST",
   path: "/drafts/{draft_id}/send",
+  // A drafted export or import reaches its limiter when the Draft is sent (drafts/send.ts).
+  limited: true,
   input: z.strictObject({
     draft_id: rowId,
     /** The input the page showed, which must be the Draft's as it stands. */

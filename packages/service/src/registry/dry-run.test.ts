@@ -3,6 +3,7 @@ import { checkRequest } from "@ofrecord/schemas/contract-issues";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gateway } from "../drafts/gateway.ts";
 import { isServiceError } from "../errors.ts";
+import { limitDryRuns } from "../limiter.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import type { GatewayDeps, Operation } from "./definition.ts";
 
@@ -123,6 +124,20 @@ describe.skipIf(!hasDatabase())("a write's dry run", () => {
         "This write cannot be previewed. Send it, and the server checks it.",
       );
     }
+  });
+
+  it("answers 429 past a person's 60 a minute, with the rest of the minute as the wait, and not another's", async () => {
+    // The allowance filled directly, as lists.test.ts fills exports': 60 real dry runs are slow.
+    for (let i = 0; i < 60; i++) limitDryRuns(h.people.reviewer.id, new Date());
+    const limited = await refusal(
+      h.runFull("create-project", "reviewer", { name: fresh() }, { dryRun: true }),
+    );
+    expect(limited?.code).toBe("too_many_requests");
+    expect(limited?.status).toBe(429);
+    expect(limited?.retryAfterMs).toBeGreaterThan(55_000);
+    expect(limited?.retryAfterMs).toBeLessThanOrEqual(60_000);
+    const other = await h.runFull("create-project", "admin", { name: fresh() }, { dryRun: true });
+    expect(other.status).toBe(200);
   });
 
   it("answers an outside client's dry run without holding a Draft", async () => {

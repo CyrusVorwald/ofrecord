@@ -1,9 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { PortError } from "@ofrecord/ports";
+import { LIST_EXPORTS_PER_MINUTE } from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
+import { limitListExports } from "../limiter.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -295,6 +297,22 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
       idempotencyKey: key,
     });
     expect(retried).toMatchObject({ status: 201, replayed: false });
+  });
+
+  it("stores no answer when a limit refuses it, so the same request with the key runs once the wait is over", async () => {
+    // The minute's exports used up as lists.test.ts uses them: each real one reads the whole list.
+    h.clock.advance(60_000);
+    for (let i = 0; i < LIST_EXPORTS_PER_MINUTE; i++)
+      limitListExports({ actor: h.people.reviewer, now: h.clock.now() });
+    const key = fresh("limited");
+    const input = { project_id: projectId };
+    await expect(
+      h.runFull("export-cases", "reviewer", input, { idempotencyKey: key }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "too_many_requests") && e.status === 429);
+    expect(await keyRow("reviewer", key)).toEqual([]);
+    h.clock.advance(60_000);
+    const retried = await h.runFull("export-cases", "reviewer", input, { idempotencyKey: key });
+    expect(retried).toMatchObject({ status: 200, replayed: false });
   });
 
   it("takes over only a row still in flight, not one its request completes meanwhile", async () => {

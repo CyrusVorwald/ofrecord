@@ -1,5 +1,5 @@
 import { LIST_EXPORTS_PER_MINUTE } from "@ofrecord/schemas/contracts/exports";
-import { ServiceError } from "./errors.ts";
+import { tooManyRequests } from "./errors.ts";
 import type { OperationContext } from "./registry/definition.ts";
 
 /** The most keys one limiter holds while they count, and again while they are slowed. */
@@ -99,19 +99,28 @@ export function windowLimiter(most: number, windowMs: number) {
       if (current(key, w, false)) return forget(key, w);
     }
   };
+  /**
+   * How long `key` waits before it may count again, in ms, 0 when it may now: a slowed key, to the
+   * end of its own window, when `live` forgets it; a new key refused because slowed keys fill the
+   * cap, to the end of the oldest slowed key's window, which frees the first place. Never past one
+   * window, even if the clock went back since the key's first event.
+   */
+  const wait = (key: string, now: Date): number => {
+    const at = now.getTime();
+    const w = live(key, at);
+    if (w) return w.slowed ? Math.min(windowMs, w.since + windowMs - at) : 0;
+    if (held.slowed < CAP) return 0;
+    if (at - warnedAt >= windowMs) {
+      warnedAt = at;
+      console.warn(`limiter: ${CAP} keys slowed at once; new keys are refused until some expire`);
+    }
+    const oldest = slowedOnes.peek();
+    return oldest ? Math.min(windowMs, oldest[1].since + windowMs - at) : windowMs;
+  };
   return {
+    wait,
     /** Whether `key` has used its window's allowance, or is new while slowed keys fill the cap. */
-    slowed(key: string, now: Date): boolean {
-      const at = now.getTime();
-      const w = live(key, at);
-      if (w) return w.slowed;
-      if (held.slowed < CAP) return false;
-      if (at - warnedAt >= windowMs) {
-        warnedAt = at;
-        console.warn(`limiter: ${CAP} keys slowed at once; new keys are refused until some expire`);
-      }
-      return true;
-    },
+    slowed: (key: string, now: Date): boolean => wait(key, now) > 0,
     /** Counts one event for `key`. */
     count(key: string, now: Date): void {
       const at = now.getTime();
@@ -147,10 +156,11 @@ export function limitEngineReads(
   kind: "check" | "try",
 ) {
   const limiter = engineReads[kind];
-  if (limiter.slowed(ctx.actor.id, ctx.now))
-    throw new ServiceError(
-      "unavailable",
+  const wait = limiter.wait(ctx.actor.id, ctx.now);
+  if (wait > 0)
+    throw tooManyRequests(
       "Drafts are being checked faster than OfRecord runs them. Try again in a minute.",
+      wait,
     );
   limiter.count(ctx.actor.id, ctx.now);
 }
@@ -162,10 +172,11 @@ export function limitEngineReads(
  */
 const dryRuns = windowLimiter(60, 60_000);
 export function limitDryRuns(actorId: string, now: Date) {
-  if (dryRuns.slowed(actorId, now))
-    throw new ServiceError(
-      "unavailable",
+  const wait = dryRuns.wait(actorId, now);
+  if (wait > 0)
+    throw tooManyRequests(
       "Changes are being checked faster than OfRecord checks them. Try again in a minute.",
+      wait,
     );
   dryRuns.count(actorId, now);
 }
@@ -180,10 +191,11 @@ export function limitDryRuns(actorId: string, now: Date) {
  */
 const listExports = windowLimiter(LIST_EXPORTS_PER_MINUTE, 60_000);
 export function limitListExports(ctx: Pick<OperationContext, "actor" | "now">) {
-  if (listExports.slowed(ctx.actor.id, ctx.now))
-    throw new ServiceError(
-      "unavailable",
+  const wait = listExports.wait(ctx.actor.id, ctx.now);
+  if (wait > 0)
+    throw tooManyRequests(
       "Lists are being exported faster than OfRecord builds them. Try again in a minute.",
+      wait,
     );
   listExports.count(ctx.actor.id, ctx.now);
 }

@@ -1,7 +1,8 @@
+import { purchaseRequest } from "@ofrecord/engine/fixtures/purchase-request";
 import { visibleText } from "@ofrecord/ports";
 import { contracts, Drafted, type OperationDefinition } from "@ofrecord/schemas";
 import { DEFAULT_TOOLSETS, type ResolvedToken, type Service } from "@ofrecord/service";
-import { unescapeHtml } from "@ofrecord/service/testing";
+import { limitEngineReads, unescapeHtml } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { apiErrorOf } from "./caller.ts";
 import { ALL_TOOLSETS } from "./mcp/http.ts";
@@ -567,6 +568,30 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(confirmation).toContain("\u202e");
     expect(messages[0]).toBe(`Review and send this in OfRecord: ${visibleText(confirmation)}`);
     expect(JSON.stringify(decided)).not.toContain("\u202e");
+  });
+
+  it("answers a tool past a limit as its error, with the code and the wait in _meta", async () => {
+    const admin = await connect({ person: "admin", path: "/mcp/x/all", beforeConsent: allow() });
+    for (let i = 0; i < 120; i++)
+      limitEngineReads({ actor: t.harness.people.admin, now: new Date() }, "check");
+    const checked = await admin.client.callTool({
+      name: "check-process",
+      arguments: {
+        project_id: t.harness.organization.projectId,
+        object_id: "0190a000-0000-7000-8000-000000000001",
+        definition: purchaseRequest,
+      },
+    });
+    expect(checked.isError).toBe(true);
+    expect(checked.content).toEqual([
+      {
+        type: "text",
+        text: "Drafts are being checked faster than OfRecord runs them. Try again in a minute.",
+      },
+    ]);
+    const error = checked._meta?.["ofrecord/error"] as Record<string, unknown>;
+    expect(error).toMatchObject({ code: "too_many_requests", status: 429 });
+    expect([59, 60]).toContain(error.retry_after);
   });
 
   it("answers a retry's Draft only for the tool that drafted it, and any other tool as a new call", async () => {

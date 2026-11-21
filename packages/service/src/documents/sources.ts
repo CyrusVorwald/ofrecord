@@ -1,5 +1,5 @@
 import { isPortError } from "@ofrecord/ports";
-import { invalid, notFound, refused, ServiceError } from "../errors.ts";
+import { invalid, notFound, refused, type ServiceError, unavailable } from "../errors.ts";
 import type { OperationContext } from "../registry/definition.ts";
 
 /**
@@ -24,6 +24,6 @@ export function translateSource(error: unknown): ServiceError {
   if (isPortError(error, "invalid_item")) return invalid("That item id is not valid.");
   if (isPortError(error, "invalid_input")) return invalid("That page size or cursor is not valid.");
   if (isPortError(error))
-    return new ServiceError("unavailable", "The document source is not available.");
+    return unavailable("The document source is not available.", error.retryAfterMs);
   throw error;
 }

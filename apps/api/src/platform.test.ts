@@ -1,5 +1,6 @@
 import { createDb } from "@ofrecord/db";
 import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
+import { ServiceError } from "@ofrecord/service";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { startingShift } from "./clock.ts";
@@ -100,6 +101,23 @@ describe.skipIf(!databaseUrl())("readiness and a busy database (X-S3)", () => {
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("1");
     expect(await response.json()).toMatchObject({ error: { code: "unavailable" } });
+  });
+
+  it("sends Retry-After on a 503 only when the wait is known, never a guessed one", async () => {
+    const { app, pool } = await appWith();
+    await pool.end();
+    app.get("/test-off", () => {
+      throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
+    });
+    app.get("/test-away", () => {
+      throw new ServiceError("unavailable", "The source is away.", {}, { retryAfterMs: 19_200 });
+    });
+    const off = await app.request("/test-off");
+    expect(off.status).toBe(503);
+    expect(off.headers.get("retry-after")).toBeNull();
+    const away = await app.request("/test-away");
+    expect(away.status).toBe(503);
+    expect(away.headers.get("retry-after")).toBe("20");
   });
 });
 

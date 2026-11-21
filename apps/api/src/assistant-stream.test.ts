@@ -250,18 +250,27 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(back.at(-1)?.name).toBe("done");
   });
 
-  it("ends a fourth turn while three are worked with a 409 error event, as any refusal of the operation (A-7)", async () => {
+  it("ends a fourth turn while three are worked with a 429 error event, as any refusal of the operation (A-7)", async () => {
     const places = [1, 2, 3].map(() => reserveTurn(t.harness.people.approver.id));
     try {
       const response = await ask("approver", { scope: { kind: "case", ...at }, text: "A fourth?" });
       const got = events(await response.text());
       expect(got.map((e) => e.name)).toEqual(["turn", "error"]);
       expect(got[1]?.data).toMatchObject({
-        status: 409,
+        status: 429,
         error: {
-          code: "conflict",
+          code: "too_many_requests",
           message: "Three answers are already being worked for you. Wait for one to finish.",
         },
+      });
+      // The case brief takes a place the same way, in its own prepare.
+      const brief = await t.app.request(
+        `/api/v1/projects/${at.project_id}/cases/${at.case_id}/briefs/stream`,
+        { method: "POST", headers: await t.headersFor("approver"), body: "{}" },
+      );
+      expect(events(await brief.text()).at(-1)?.data).toMatchObject({
+        status: 429,
+        error: { code: "too_many_requests" },
       });
     } finally {
       for (const release of places) release();

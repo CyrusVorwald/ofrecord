@@ -1061,7 +1061,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       limitListExports({ actor: h.people.reviewer, now: h.clock.now() });
     await expect(
       h.run("export-cases", "reviewer", { project_id: purchase.projectId, q: "lamps" }),
-    ).rejects.toSatisfy((e: unknown) => isServiceError(e) && e.status === 503);
+    ).rejects.toSatisfy((e: unknown) => isServiceError(e, "too_many_requests") && e.status === 429);
   });
 
   it("keeps no file for a replay of its key, which runs the export again", async () => {

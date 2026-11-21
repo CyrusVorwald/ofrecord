@@ -3,7 +3,7 @@ import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { importTooLarge } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { notFound, refused, ServiceError } from "../errors.ts";
+import { notFound, refused, tooManyRequests } from "../errors.ts";
 import { windowLimiter } from "../limiter.ts";
 import { refuseArchived } from "../projects.ts";
 import { type AttributeDef, attributesOfObject } from "../records/values.ts";
@@ -112,10 +112,12 @@ const planning = windowLimiter(60, 60_000);
 const personPlanning = windowLimiter(300, 60_000);
 export function limitPlans(ctx: OperationContext, importId = "new") {
   const key = `${ctx.actor.id}:${importId}`;
-  if (planning.slowed(key, ctx.now) || personPlanning.slowed(ctx.actor.id, ctx.now))
-    throw new ServiceError(
-      "unavailable",
+  // Past either, the wait is the longer: the plan goes through only once both let it.
+  const wait = Math.max(planning.wait(key, ctx.now), personPlanning.wait(ctx.actor.id, ctx.now));
+  if (wait > 0)
+    throw tooManyRequests(
       "Imports are being planned faster than OfRecord reads them. Try again in a minute.",
+      wait,
     );
   planning.count(key, ctx.now);
   personPlanning.count(ctx.actor.id, ctx.now);

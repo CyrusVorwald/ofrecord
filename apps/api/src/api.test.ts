@@ -1,4 +1,6 @@
 import { refusals } from "@ofrecord/engine";
+import { LIST_EXPORTS_PER_MINUTE } from "@ofrecord/schemas/contracts/exports";
+import { limitListExports } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -38,6 +40,26 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
         reason: "Because",
       },
     });
+
+  it("answers a person past a limit 429 too_many_requests, with the rest of the minute as Retry-After", async () => {
+    for (let i = 0; i < LIST_EXPORTS_PER_MINUTE; i++)
+      limitListExports({ actor: t.harness.people.admin, now: new Date() });
+    const response = await t.app.request(`/api/v1/projects/${projectId}/case-export`, {
+      method: "POST",
+      headers: await t.headersFor("admin"),
+      body: "{}",
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: "too_many_requests",
+        message:
+          "Lists are being exported faster than OfRecord builds them. Try again in a minute.",
+      },
+    });
+    // Whole seconds, rounded up: the window began a moment before the request.
+    expect(["59", "60"]).toContain(response.headers.get("retry-after"));
+  });
 
   it("answers 401 with no session, and carries the caller in every success", async () => {
     const anonymous = await t.app.request("/api/v1/whoami");
